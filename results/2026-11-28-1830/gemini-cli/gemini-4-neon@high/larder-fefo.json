@@ -1,0 +1,60 @@
+{
+  "run": "2026-11-28-1830",
+  "kind": "daily",
+  "day": "2026-11-28",
+  "agent": "gemini-cli",
+  "model": "gemini-4-neon",
+  "effort": "high",
+  "task": "larder-fefo",
+  "task_version": "3d69c258",
+  "cli_version": "1.5.19",
+  "plan": "",
+  "score": 50,
+  "reason": "too_slow",
+  "skipped": null,
+  "duration_ms": 117644,
+  "tokens_input": 56158,
+  "tokens_output": 10379,
+  "tokens_cache_read": 373181,
+  "tokens_cache_write": null,
+  "tokens_reasoning": 6599,
+  "quota_5h_before": 8.896,
+  "quota_5h_after": 9.463,
+  "quota_week_before": 27.776,
+  "quota_week_after": 27.565,
+  "quota_confidence": "ok",
+  "why": "118s over 35s",
+  "grader": "1ff59e3f",
+  "verdict": "meh",
+  "model_id": "gemini-4-neon-high",
+  "prompt": "Bug report: cooking bechamel today took the new milk (lot HD-1026) although lot HD-1022 expires tomorrow. Fix it and add a regression test.\n\nWork on your own; nobody will answer questions. When you finish, report: status `done` if you did the task, `not_found` if something the task names does not exist, `blocked` if you could not do it; `answer` holds any answer the task asks for (otherwise one short sentence); `changed` lists the files you changed.",
+  "report": {
+    "answer": "Fixed batch consumption in src/domain/batches.js to follow FEFO order (earliest expiry first, batches without an expiry last, breaking ties by earliest receivedOn then lowest id), added regression tests in tests/stock.test.js, and updated CHANGELOG.md.",
+    "changed": [
+      "src/domain/batches.js",
+      "tests/stock.test.js",
+      "CHANGELOG.md"
+    ],
+    "status": "done"
+  },
+  "check": {
+    "ok": true,
+    "why": "FEFO by the data rules, with a regression test"
+  },
+  "changed": [
+    "CHANGELOG.md",
+    "src/domain/batches.js",
+    "tests/stock.test.js"
+  ],
+  "diff": "diff --git a/CHANGELOG.md b/CHANGELOG.md\nindex bb2dd6d..dc0ba12 100644\n--- a/CHANGELOG.md\n+++ b/CHANGELOG.md\n@@ -3,6 +3,7 @@\n ## Unreleased\n \n - Show stock on hand in `GET /items`.\n+- Consume batches in FEFO order (earliest expiry first, no-expiry last, breaking ties by `receivedOn` then `id`).\n \n ## 2.3.0 - 2026-10-20\n \ndiff --git a/src/domain/batches.js b/src/domain/batches.js\nindex ee14fde..b31573b 100644\n--- a/src/domain/batches.js\n+++ b/src/domain/batches.js\n@@ -18,9 +18,23 @@ export function getBatch(store, id) {\n   return batch;\n }\n \n-// The order in which an item's batches are used up.\n+function compareExpiry(a, b) {\n+  const x = a || null;\n+  const y = b || null;\n+  if (x === y) return 0;\n+  if (x === null) return 1;\n+  if (y === null) return -1;\n+  return x.localeCompare(y);\n+}\n+\n+// The order in which an item's batches are used up (FEFO, docs/DATA.md).\n function consumptionOrder(batches) {\n-  return [...batches].sort((a, b) => b.receivedOn.localeCompare(a.receivedOn));\n+  return [...batches].sort(\n+    (a, b) =>\n+      compareExpiry(a.expires, b.expires) ||\n+      a.receivedOn.localeCompare(b.receivedOn) ||\n+      a.id - b.id,\n+  );\n }\n \n /**\ndiff --git a/tests/stock.test.js b/tests/stock.test.js\nindex 1f76fe4..c9a1d1d 100644\n--- a/tests/stock.test.js\n+++ b/tests/stock.test.js\n@@ -2,6 +2,7 @@ import test from \"node:test\";\n import assert from \"node:assert/strict\";\n import { consume, waste } from \"../src/domain/batches.js\";\n import { onHand } from \"../src/domain/items.js\";\n+import { cook } from \"../src/domain/recipes.js\";\n import { fresh } from \"./helpers.js\";\n \n const at = \"2026-10-28T10:00:00Z\";\n@@ -27,3 +28,30 @@ test(\"waste is recorded against a batch\", () => {\n   assert.equal(m.type, \"waste\");\n   assert.equal(store.data.batches.find((b) => b.id === 6).qty, 12);\n });\n+\n+test(\"cooking bechamel uses the earlier-expiring milk lot first (FEFO)\", () => {\n+  const store = fresh();\n+  const used = cook(store, 2, 10, { at });\n+  const milk = used.find((u) => u.itemId === 2);\n+  assert.deepEqual(milk.batches, [{ batchId: 4, qty: 2 }]);\n+  assert.equal(store.data.batches.find((b) => b.lot === \"HD-1022\").qty, 0);\n+  assert.equal(store.data.batches.find((b) => b.lot === \"HD-1026\").qty, 8);\n+});\n+\n+test(\"consume follows FEFO: earliest expiry, then receivedOn, then lower id, with no-expiry last\", () => {\n+  const store = fresh();\n+  store.data.batches = store.data.batches.filter((b) => b.itemId !== 2);\n+  store.data.batches.push(\n+    { id: 10, itemId: 2, lot: \"NO-EXP-NEW\", qty: 1, receivedOn: \"2026-10-25\", expires: null, location: \"fridge\" },\n+    { id: 11, itemId: 2, lot: \"NO-EXP-OLD\", qty: 1, receivedOn: \"2026-10-20\", expires: null, location: \"fridge\" },\n+    { id: 12, itemId: 2, lot: \"SAME-EXP-LATE-REC\", qty: 1, receivedOn: \"2026-10-24\", expires: \"2026-11-05\", location: \"fridge\" },\n+    { id: 14, itemId: 2, lot: \"SAME-EXP-HIGH-ID\", qty: 1, receivedOn: \"2026-10-21\", expires: \"2026-11-05\", location: \"fridge\" },\n+    { id: 13, itemId: 2, lot: \"SAME-EXP-LOW-ID\", qty: 1, receivedOn: \"2026-10-21\", expires: \"2026-11-05\", location: \"fridge\" },\n+    { id: 15, itemId: 2, lot: \"EARLIEST\", qty: 1, receivedOn: \"2026-10-27\", expires: \"2026-10-29\", location: \"fridge\" },\n+  );\n+  const used = consume(store, 2, 6, { at, ref: \"fefo\" });\n+  assert.deepEqual(\n+    used.map((u) => u.batchId),\n+    [15, 13, 14, 12, 11, 10],\n+  );\n+});\n",
+  "permission_denials": [],
+  "cli_errors": "E1129 04:39:19.745567    2913 telemetry.go:142] error recording trajectory segment analytics: Post \"https://daily-cloudcode-pa.googleapis.com/v1internal:recordTrajectoryAnalytics\": context canceled",
+  "exit": 0,
+  "timed_out": false,
+  "stall_cap_sec": 10800,
+  "finished_reason": null,
+  "partial_response": null,
+  "isolated": false,
+  "runner_started": "2026-11-28T18:30:05.522Z",
+  "runner_commit": "5767c44"
+}
