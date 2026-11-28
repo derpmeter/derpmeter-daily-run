@@ -110,7 +110,7 @@ Every run happens on one machine, the maintainer's, with the maintainer's own su
 
 | Agent | Plan |
 | --- | --- |
-| Claude Code | Claude Max 5x |
+| Claude Code | Claude Ultra (from 2026-11-23 KST; Claude Max 5x before) |
 | Codex | ChatGPT Plus |
 | Antigravity | Google AI Ultra (the ₩100,000 a month plan in Korea) |
 

@@ -112,7 +112,7 @@ Antigravity는 모델 id에 effort가 들어 있고, effort 없는 id는 사용�
 
 | 에이전트 | 요금제 |
 | --- | --- |
-| Claude Code | Claude Max 5x |
+| Claude Code | Claude Ultra (2026-11-23 KST부터, 그전에는 Claude Max 5x) |
 | Codex | ChatGPT Plus |
 | Antigravity | Google AI Ultra (한국 월 10만 원 요금제) |
 
