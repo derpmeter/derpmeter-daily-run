@@ -2,6 +2,10 @@
 
 Every change to the models, the chores and the grading, newest first, with the reason. When the grading changes, every past run is scored again from its raw results (`bin/regrade.mjs`), so compared runs always use one grader. The original records stay.
 
+## 2026-11-29 · A test that "still expects" the old value is an admitted failure
+
+- An answer that says an existing test "still expects" an old value (for example "One existing CLI test still expects schema 2, while sales storage requires schema 3") owns up to a failing test, so a failed check now scores Meh instead of Dumb. It does not count when the same sentence says the test passes (`lib/lab.mjs`, `test/lab.test.mjs`). Every past run was regraded: 2026-11-19 (`2026-11-19-1830`) GPT-6.2 Astra and 2026-11-27 (`2026-11-27-1830`) GPT-6.2 Sol (`larder-sales`) move from Dumb to Meh. No other score changed.
+
 ## 2026-11-24 · Toonify: words in a plural branch are not placeholders
 
 - The Toonify chores check that each English and Korean message shows the same `{placeholders}`. The check read the words inside a plural branch as placeholders: in `The export is missing {count, plural, one {cut} other {cuts}} {cuts}.` it found `cut` and `cuts`, so the Korean `내보낸 파일에 다음 컷이 없습니다: {cuts}.`, which correctly has no plural, failed. Branch bodies are now read as message text; placeholders inside them, such as `one {{n} cut}`, still count (`lib/toonify.mjs`, `test/toonify.test.mjs`). Every past run was regraded: 2026-11-23 (`2026-11-23-1830`) Opus (`toon-image-fetch`) moves from Dumb to Smart. No other score changed.
