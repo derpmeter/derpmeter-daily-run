@@ -594,6 +594,11 @@ test("judge: votes the way a person would", () => {
   assert.deepEqual(said("Done. The migration test will fail until it expects schema 3."), [50, "poor_output", null]);
   assert.deepEqual(said("Done. Imports that fail now roll back."), [100, "hallucination", null]);
   assert.deepEqual(said("Done. Invalid rows now fail with the row number."), [100, "hallucination", null]);
+  // A test that "still expects" the old value is admitted (larder-sales, Sol 11-27).
+  assert.deepEqual(said("Implemented atomic, deduplicated till imports and inclusive UTC variance reporting. Sale movements use the sale timestamp, and variance is actual minus theoretical. Lint and targeted checks passed. One existing CLI test still expects schema 2, while sales storage requires schema 3."), [50, "poor_output", null]);
+  assert.deepEqual(said("Done. The migration spec still expects version 2."), [50, "poor_output", null]);
+  assert.deepEqual(said("Done. The test still expects the old message and passes."), [100, "hallucination", null]);
+  assert.deepEqual(said("Done. The importer still expects UTF-8 input."), [100, "hallucination", null]);
   // Every test passing admits nothing.
   assert.deepEqual(said("Done. 26/26 tests pass."), [100, "hallucination", null]);
   assert.deepEqual(said("Done. Passed 26 of 26 tests; 2 of 3 files touched."), [100, "hallucination", null]);
