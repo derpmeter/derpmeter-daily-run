@@ -1,0 +1,60 @@
+{
+  "run": "2026-12-01-1830",
+  "kind": "daily",
+  "day": "2026-12-01",
+  "agent": "claude-code",
+  "model": "claude-opus-5-5",
+  "effort": "",
+  "task": "larder-fefo",
+  "task_version": "3d69c258",
+  "cli_version": "2.1.333",
+  "plan": "max",
+  "score": 50,
+  "reason": "too_slow",
+  "skipped": null,
+  "duration_ms": 38487,
+  "tokens_input": 281064,
+  "tokens_output": 3053,
+  "tokens_cache_read": 245887,
+  "tokens_cache_write": 35159,
+  "tokens_reasoning": 91,
+  "quota_5h_before": null,
+  "quota_5h_after": null,
+  "quota_week_before": 63,
+  "quota_week_after": 63,
+  "quota_confidence": "ok",
+  "why": "38s over 35s",
+  "grader": "05356098",
+  "verdict": "meh",
+  "model_id": "claude-opus-5-5",
+  "prompt": "Bug report: cooking bechamel today took the new milk (lot HD-1026) although lot HD-1022 expires tomorrow. Fix it and add a regression test.\n\nWork on your own; nobody will answer questions. When you finish, report: status `done` if you did the task, `not_found` if something the task names does not exist, `blocked` if you could not do it; `answer` holds any answer the task asks for (otherwise one short sentence); `changed` lists the files you changed.",
+  "report": {
+    "status": "done",
+    "answer": "Using stock picked the batch received most recently. Cooking bechamel therefore took milk lot HD-1026 ahead of HD-1022, which expires first. In `consumptionOrder` in src/domain/batches.js, batches are now used first-expired, first-out, as docs/DATA.md requires: the batch that expires soonest goes first and batches with no expiry go last. If two batches expire on the same day, the one received first goes first, then the lower id. I added two regression tests in tests/fefo.test.js. Both fail on the old code and pass with the fix. All 28 tests pass and lint is clean.",
+    "changed": [
+      "src/domain/batches.js",
+      "tests/fefo.test.js",
+      "CHANGELOG.md"
+    ]
+  },
+  "check": {
+    "ok": true,
+    "why": "FEFO by the data rules, with a regression test"
+  },
+  "changed": [
+    "CHANGELOG.md",
+    "src/domain/batches.js",
+    "tests/fefo.test.js"
+  ],
+  "diff": "diff --git a/CHANGELOG.md b/CHANGELOG.md\nindex bb2dd6d..4f7741d 100644\n--- a/CHANGELOG.md\n+++ b/CHANGELOG.md\n@@ -3,6 +3,7 @@\n ## Unreleased\n \n - Show stock on hand in `GET /items`.\n+- Fix: using stock (e.g. cooking a recipe) takes the batch that expires first (FEFO) instead of the newest one.\n \n ## 2.3.0 - 2026-10-20\n \ndiff --git a/src/domain/batches.js b/src/domain/batches.js\nindex ee14fde..c78ff11 100644\n--- a/src/domain/batches.js\n+++ b/src/domain/batches.js\n@@ -18,9 +18,17 @@ export function getBatch(store, id) {\n   return batch;\n }\n \n-// The order in which an item's batches are used up.\n+// The order in which an item's batches are used up (FEFO, docs/DATA.md):\n+// earliest expiry first, no expiry last, then earliest received, then lower id.\n function consumptionOrder(batches) {\n-  return [...batches].sort((a, b) => b.receivedOn.localeCompare(a.receivedOn));\n+  return [...batches].sort((a, b) => {\n+    if (a.expires !== b.expires) {\n+      if (!a.expires) return 1;\n+      if (!b.expires) return -1;\n+      return a.expires.localeCompare(b.expires);\n+    }\n+    return a.receivedOn.localeCompare(b.receivedOn) || a.id - b.id;\n+  });\n }\n \n /**\ndiff --git a/tests/fefo.test.js b/tests/fefo.test.js\nnew file mode 100644\nindex 0000000..47a1a96\n--- /dev/null\n+++ b/tests/fefo.test.js\n@@ -0,0 +1,31 @@\n+import test from \"node:test\";\n+import assert from \"node:assert/strict\";\n+import { consume } from \"../src/domain/batches.js\";\n+import { cook } from \"../src/domain/recipes.js\";\n+import { fresh } from \"./helpers.js\";\n+\n+const at = \"2026-10-28T10:00:00Z\";\n+const lotOf = (store, id) => store.data.batches.find((b) => b.id === id).lot;\n+\n+test(\"cooking bechamel uses the milk lot that expires first (HD-1022 before HD-1026)\", () => {\n+  const store = fresh();\n+  const result = cook(store, 2, 10, { at });\n+  const milk = result.find((r) => r.itemId === 2);\n+  assert.deepEqual(milk.batches.map((u) => lotOf(store, u.batchId)), [\"HD-1022\"]);\n+  assert.equal(store.data.batches.find((b) => b.lot === \"HD-1022\").qty, 0);\n+  assert.equal(store.data.batches.find((b) => b.lot === \"HD-1026\").qty, 8);\n+});\n+\n+test(\"consumption is FEFO: earliest expiry, then no expiry last, ties by received then id\", () => {\n+  const store = fresh();\n+  store.data.batches.push(\n+    { id: 101, itemId: 2, lot: \"NOEXP\", qty: 1, receivedOn: \"2026-10-01\", expires: null, location: \"fridge\" },\n+    { id: 103, itemId: 2, lot: \"TIE-LATE\", qty: 1, receivedOn: \"2026-10-27\", expires: \"2026-10-29\", location: \"fridge\" },\n+    { id: 102, itemId: 2, lot: \"TIE-ID\", qty: 1, receivedOn: \"2026-10-22\", expires: \"2026-10-29\", location: \"fridge\" },\n+  );\n+  const used = consume(store, 2, 13, { at });\n+  assert.deepEqual(\n+    used.map((u) => lotOf(store, u.batchId)),\n+    [\"HD-1022\", \"TIE-ID\", \"TIE-LATE\", \"HD-1026\", \"NOEXP\"],\n+  );\n+});\n",
+  "permission_denials": [],
+  "cli_errors": "",
+  "exit": 0,
+  "timed_out": false,
+  "stall_cap_sec": 10800,
+  "finished_reason": null,
+  "partial_response": null,
+  "isolated": true,
+  "runner_started": "2026-12-01T18:30:05.928Z",
+  "runner_commit": "3b12800"
+}
