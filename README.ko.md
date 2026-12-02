@@ -28,7 +28,7 @@
 | --- | --- | --- |
 | Claude Code | Claude Opus 5.5, Claude Sonnet 5.5, Claude Fable 5.2 | 모델 기본값 |
 | Codex | GPT-6.1 Sol, GPT-6.1 Terra | 모델 기본값 |
-| Antigravity | Gemini 4 Argon, Gemini 4 Carbon, Gemini 4 Hydrogen | high: 공식 기본값으로 고정 |
+| Antigravity | Gemini 4 Carbon, Gemini 4 Hydrogen, Gemini 4 Neon | high: 공식 기본값으로 고정 |
 
 Antigravity는 모델 id에 effort가 들어 있고, effort 없는 id는 사용자 설정으로 조용히 바뀝니다. 그래서 Gemini 모델은 Antigravity 문서가 밝힌 기본값인 High(`gemini-4-*-high`)로 고정합니다(실행 `2026-11-17-1830`까지는 medium). CLI가 요청한 것과 다른 모델로 답하면 그 실행은 투표 없이 건너뜁니다. 결과 파일과 id에서 Antigravity는 `gemini-cli`로 표기됩니다.
 

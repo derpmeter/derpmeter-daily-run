@@ -26,7 +26,7 @@ This is **not a benchmark**. There is no leaderboard, no difficulty ladder and n
 | --- | --- | --- |
 | Claude Code | Claude Opus 5.5, Claude Sonnet 5.5, Claude Fable 5.2 | model default |
 | Codex | GPT-6.1 Sol, GPT-6.1 Terra | model default |
-| Antigravity | Gemini 4 Argon, Gemini 4 Carbon, Gemini 4 Hydrogen | high: their official default (pinned) |
+| Antigravity | Gemini 4 Carbon, Gemini 4 Hydrogen, Gemini 4 Neon | high: their official default (pinned) |
 
 Antigravity puts the effort in the model id, and a bare id quietly falls back to the user's own setting, so the Gemini models are pinned to the default Antigravity documents for them, High (`gemini-4-*-high`; medium until run `2026-11-17-1830`). If a CLI answers with another model than the one asked for, that run is skipped, not voted. (In results and ids, Antigravity appears as `gemini-cli`.)
 

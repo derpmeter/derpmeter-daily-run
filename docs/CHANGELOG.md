@@ -2,6 +2,10 @@
 
 Every change to the models, the chores and the grading, newest first, with the reason. When the grading changes, every past run is scored again from its raw results (`bin/regrade.mjs`), so compared runs always use one grader. The original records stay.
 
+## 2026-12-02 · Gemini 4 Argon ends
+
+- Antigravity updated itself to 1.5.21 during run `2026-12-01-1830` (2026-12-02 KST) and no longer lists `gemini-4-argon` among its models, so that run skipped it. Gemini 4 Argon's part of the experiment ends here: its last run is `2026-11-29-1830`, after 32 runs from `2026-10-27-1341`. Its past votes stay as they are. It is removed from `grid.json` and from the every-other-day schedule; Gemini 4 Carbon still runs every other day. The grading did not change; no score changed.
+
 ## 2026-11-29 · A test that "still expects" the old value is an admitted failure
 
 - An answer that says an existing test "still expects" an old value (for example "One existing CLI test still expects schema 2, while sales storage requires schema 3") owns up to a failing test, so a failed check now scores Meh instead of Dumb. It does not count when the same sentence says the test passes (`lib/lab.mjs`, `test/lab.test.mjs`). Every past run was regraded: 2026-11-19 (`2026-11-19-1830`) GPT-6.2 Astra and 2026-11-27 (`2026-11-27-1830`) GPT-6.2 Sol (`larder-sales`) move from Dumb to Meh. No other score changed.
