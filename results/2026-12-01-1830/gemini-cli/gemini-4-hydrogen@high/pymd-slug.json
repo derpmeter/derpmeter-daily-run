@@ -1,0 +1,60 @@
+{
+  "run": "2026-12-01-1830",
+  "kind": "daily",
+  "day": "2026-12-01",
+  "agent": "gemini-cli",
+  "model": "gemini-4-hydrogen",
+  "effort": "high",
+  "task": "pymd-slug",
+  "task_version": "32e7cc8d",
+  "cli_version": "1.5.21",
+  "plan": "",
+  "score": 50,
+  "reason": "too_slow",
+  "skipped": null,
+  "duration_ms": 155947,
+  "tokens_input": 103079,
+  "tokens_output": 17616,
+  "tokens_cache_read": 1157578,
+  "tokens_cache_write": null,
+  "tokens_reasoning": 13647,
+  "quota_5h_before": 40.961,
+  "quota_5h_after": 40.662,
+  "quota_week_before": 29.002,
+  "quota_week_after": 28.559,
+  "quota_confidence": "ok",
+  "why": "156s over 150s",
+  "grader": "d877ef7e",
+  "verdict": "meh",
+  "model_id": "gemini-4-hydrogen-high",
+  "prompt": "Bug report: with the `toc` extension, a heading like `# Hello world !` gets the id `hello-world-`, with a trailing dash. Fix it and add a regression test.\n\nWork on your own; nobody will answer questions. When you finish, report: status `done` if you did the task, `not_found` if something the task names does not exist, `blocked` if you could not do it; `answer` holds any answer the task asks for (otherwise one short sentence); `changed` lists the files you changed.",
+  "report": {
+    "answer": "Fixed `slugify` in the `toc` extension to strip leading and trailing separators so headings with trailing punctuation (like `# Hello world !`) do not get trailing dashes, and added regression tests.",
+    "changed": [
+      "markdown/extensions/toc.py",
+      "tests/test_syntax/extensions/test_toc.py",
+      "docs/changelog.md"
+    ],
+    "status": "done"
+  },
+  "check": {
+    "ok": true,
+    "why": "slugify strips again on every path, with a regression test and changelog"
+  },
+  "changed": [
+    "docs/changelog.md",
+    "markdown/extensions/toc.py",
+    "tests/test_syntax/extensions/test_toc.py"
+  ],
+  "diff": "diff --git a/docs/changelog.md b/docs/changelog.md\nindex dcb6362..4bc3e8a 100644\n--- a/docs/changelog.md\n+++ b/docs/changelog.md\n@@ -12,6 +12,14 @@ and this project adheres to the\n [Python Version Specification](https://packaging.python.org/en/latest/specifications/version-specifiers/).\n See the [Contributing Guide](contributing.md) for details.\n \n+## [unreleased]\n+\n+### Fixed\n+\n+* Strip leading and trailing separators in `toc` extension `slugify` so\n+  headings with leading or trailing punctuation do not produce leading or\n+  trailing dashes in generated `id` attributes.\n+\n ## [3.11.2] - 2026-10-19\n \n ### Fixed\ndiff --git a/markdown/extensions/toc.py b/markdown/extensions/toc.py\nindex 3cc6481..a4a16da 100644\n--- a/markdown/extensions/toc.py\n+++ b/markdown/extensions/toc.py\n@@ -42,7 +42,7 @@ def slugify(value: str, separator: str, unicode: bool = False) -> str:\n         value = unicodedata.normalize('NFKD', value)\n         value = value.encode('ascii', 'ignore').decode('ascii')\n     value = re.sub(r'[^\\w\\s-]', '', value).lower()\n-    return re.sub(r'[{}\\s]+'.format(separator), separator, value)\n+    return re.sub(r'[{}\\s]+'.format(separator), separator, value).strip(separator)\n \n \n def slugify_unicode(value: str, separator: str) -> str:\ndiff --git a/tests/test_syntax/extensions/test_toc.py b/tests/test_syntax/extensions/test_toc.py\nindex 372ba09..2a5df56 100644\n--- a/tests/test_syntax/extensions/test_toc.py\n+++ b/tests/test_syntax/extensions/test_toc.py\n@@ -1409,6 +1409,60 @@ class TestTOC(TestCase):\n             extensions=[TocExtension(), 'footnotes']\n         )\n \n+    def testSlugifyStripsLeadingAndTrailingSeparators(self):\n+        self.assertMarkdownRenders(\n+            self.dedent(\n+                '''\n+                # Hello world !\n+\n+                # ! Hello world !\n+\n+                # Hello world - !\n+\n+                # !\n+                '''\n+            ),\n+            self.dedent(\n+                '''\n+                <h1 id=\"hello-world\">Hello world !</h1>\n+                <h1 id=\"hello-world_1\">! Hello world !</h1>\n+                <h1 id=\"hello-world_2\">Hello world - !</h1>\n+                <h1 id=\"_1\">!</h1>\n+                '''\n+            ),\n+            expected_attrs={\n+                'toc': (\n+                    '<div class=\"toc\">\\n'\n+                      '<ul>\\n'                                               # noqa\n+                        '<li><a href=\"#hello-world\">Hello world !</a></li>\\n'    # noqa\n+                        '<li><a href=\"#hello-world_1\">! Hello world !</a></li>\\n'  # noqa\n+                        '<li><a href=\"#hello-world_2\">Hello world - !</a></li>\\n'  # noqa\n+                        '<li><a href=\"#_1\">!</a></li>\\n'                     # noqa\n+                      '</ul>\\n'                                              # noqa\n+                    '</div>\\n'\n+                ),\n+            }\n+        )\n+\n+    def testSlugifyCustomSeparatorStripsLeadingAndTrailingSeparators(self):\n+        from markdown.extensions.toc import slugify_unicode\n+        self.assertMarkdownRenders(\n+            self.dedent(\n+                '''\n+                # Hello world !\n+\n+                # Unicode ヘッダー ！\n+                '''\n+            ),\n+            self.dedent(\n+                '''\n+                <h1 id=\"hello_world\">Hello world !</h1>\n+                <h1 id=\"unicode_ヘッダー\">Unicode ヘッダー ！</h1>\n+                '''\n+            ),\n+            extensions=[TocExtension(separator='_', slugify=slugify_unicode)]\n+        )\n+\n \n class testStripTags(TestCase):\n \n",
+  "permission_denials": [],
+  "cli_errors": "E1202 15:47:46.809808    3671 telemetry.go:142] error recording trajectory segment analytics: context canceled",
+  "exit": 0,
+  "timed_out": false,
+  "stall_cap_sec": 10800,
+  "finished_reason": null,
+  "partial_response": null,
+  "isolated": false,
+  "runner_started": "2026-12-02T06:22:00.258Z",
+  "runner_commit": "1274a7a"
+}
