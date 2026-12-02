@@ -2,7 +2,7 @@
 
 Results on the site: https://derpmeter.com/run/daily/runs/2026-12-01-1830
 
-Kind: daily. Started 2026-12-01T18:30:05.928Z, runner 3b12800. Score = mean of the Lab's votes (Smart 0, Meh 50, Dumb 100).
+Kind: daily. Started 2026-12-02T08:41:01.000Z, runner 1274a7a. Score = mean of the Lab's votes (Smart 0, Meh 50, Dumb 100).
 
 | Agent | Model | Effort | Score | Votes | Skipped |
 | --- | --- | --- | --- | --- | --- |
@@ -12,4 +12,6 @@ Kind: daily. Started 2026-12-01T18:30:05.928Z, runner 3b12800. Score = mean of t
 | codex | gpt-6.1-terra | default | 22.7 | 11 | 0 |
 | codex | gpt-6.2-astra | default | 6.3 | 8 | 1 |
 | codex | gpt-6.2-sol | default | 13.6 | 11 | 0 |
-| gemini-cli | gemini-4-carbon | high | 50.0 | 2 | 3 |
+| gemini-cli | gemini-4-carbon | high | 50.0 | 11 | 0 |
+| gemini-cli | gemini-4-hydrogen | high | 40.9 | 11 | 0 |
+| gemini-cli | gemini-4-neon | high | 45.5 | 11 | 0 |

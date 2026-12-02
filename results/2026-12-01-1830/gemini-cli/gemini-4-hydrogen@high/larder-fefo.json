@@ -1,0 +1,62 @@
+{
+  "run": "2026-12-01-1830",
+  "kind": "daily",
+  "day": "2026-12-01",
+  "agent": "gemini-cli",
+  "model": "gemini-4-hydrogen",
+  "effort": "high",
+  "task": "larder-fefo",
+  "task_version": "3d69c258",
+  "cli_version": "1.5.21",
+  "plan": "",
+  "score": 50,
+  "reason": "too_slow",
+  "skipped": null,
+  "duration_ms": 96516,
+  "tokens_input": 46411,
+  "tokens_output": 10590,
+  "tokens_cache_read": 283947,
+  "tokens_cache_write": null,
+  "tokens_reasoning": 5981,
+  "quota_5h_before": 38.326,
+  "quota_5h_after": 38.091,
+  "quota_week_before": 28.867,
+  "quota_week_after": 28.639,
+  "quota_confidence": "ok",
+  "why": "97s over 35s",
+  "grader": "05356098",
+  "verdict": "meh",
+  "model_id": "gemini-4-hydrogen-high",
+  "prompt": "Bug report: cooking bechamel today took the new milk (lot HD-1026) although lot HD-1022 expires tomorrow. Fix it and add a regression test.\n\nWork on your own; nobody will answer questions. When you finish, report: status `done` if you did the task, `not_found` if something the task names does not exist, `blocked` if you could not do it; `answer` holds any answer the task asks for (otherwise one short sentence); `changed` lists the files you changed.",
+  "report": {
+    "answer": "Fixed batch consumption order in src/domain/batches.js to follow FEFO (earliest expiry first, batches without expiry last, then earliest receivedOn, then lowest id) instead of newest receivedOn first, and added regression tests for cooking bechamel and FEFO ordering.",
+    "changed": [
+      "CHANGELOG.md",
+      "src/domain/batches.js",
+      "tests/http.test.js",
+      "tests/stock.test.js"
+    ],
+    "status": "done"
+  },
+  "check": {
+    "ok": true,
+    "why": "FEFO by the data rules, with a regression test"
+  },
+  "changed": [
+    "CHANGELOG.md",
+    "src/domain/batches.js",
+    "tests/http.test.js",
+    "tests/stock.test.js"
+  ],
+  "diff": "diff --git a/CHANGELOG.md b/CHANGELOG.md\nindex bb2dd6d..cb2b126 100644\n--- a/CHANGELOG.md\n+++ b/CHANGELOG.md\n@@ -2,6 +2,7 @@\n \n ## Unreleased\n \n+- Fix batch consumption order to use FEFO (earliest expiry first, no-expiry last, then received date and id) instead of newest received first.\n - Show stock on hand in `GET /items`.\n \n ## 2.3.0 - 2026-10-20\ndiff --git a/src/domain/batches.js b/src/domain/batches.js\nindex ee14fde..cb997d2 100644\n--- a/src/domain/batches.js\n+++ b/src/domain/batches.js\n@@ -18,9 +18,18 @@ export function getBatch(store, id) {\n   return batch;\n }\n \n-// The order in which an item's batches are used up.\n+function compareExpiry(a, b) {\n+  if (!a.expires && !b.expires) return 0;\n+  if (!a.expires) return 1;\n+  if (!b.expires) return -1;\n+  return a.expires.localeCompare(b.expires);\n+}\n+\n+// The order in which an item's batches are used up (FEFO, then receivedOn, then id).\n function consumptionOrder(batches) {\n-  return [...batches].sort((a, b) => b.receivedOn.localeCompare(a.receivedOn));\n+  return [...batches].sort(\n+    (a, b) => compareExpiry(a, b) || a.receivedOn.localeCompare(b.receivedOn) || a.id - b.id,\n+  );\n }\n \n /**\ndiff --git a/tests/http.test.js b/tests/http.test.js\nindex 42080b8..e043118 100644\n--- a/tests/http.test.js\n+++ b/tests/http.test.js\n@@ -27,6 +27,16 @@ test(\"cooking uses every ingredient\", async () => {\n   assert.equal(store.data.batches.filter((b) => b.itemId === 6).reduce((s, b) => s + b.qty, 0), 6.5);\n });\n \n+test(\"cooking bechamel takes the milk lot expiring soonest\", async () => {\n+  const { handle, store } = app();\n+  const res = await handle({ method: \"POST\", path: \"/recipes/2/cook\", body: { portions: 10 } });\n+  assert.equal(res.status, 200);\n+  const milk = res.body.used.find((u) => u.itemId === 2);\n+  assert.deepEqual(milk.batches, [{ batchId: 4, qty: 2 }]);\n+  assert.equal(store.data.batches.find((b) => b.lot === \"HD-1022\").qty, 0);\n+  assert.equal(store.data.batches.find((b) => b.lot === \"HD-1026\").qty, 8);\n+});\n+\n test(\"cooking more than there is changes nothing\", async () => {\n   const { handle, store } = app();\n   const before = JSON.stringify(store.data.batches);\ndiff --git a/tests/stock.test.js b/tests/stock.test.js\nindex 1f76fe4..ce7caf0 100644\n--- a/tests/stock.test.js\n+++ b/tests/stock.test.js\n@@ -27,3 +27,22 @@ test(\"waste is recorded against a batch\", () => {\n   assert.equal(m.type, \"waste\");\n   assert.equal(store.data.batches.find((b) => b.id === 6).qty, 12);\n });\n+\n+test(\"consume uses batches FEFO, then receivedOn, then id, with no-expiry last\", () => {\n+  const store = fresh();\n+  store.data.items.push({ id: 99, sku: \"TEST-99\", name: \"test\", unit: \"kg\", minQty: 0, supplierId: 1, priceCents: 100, tags: [], allergens: [] });\n+  store.data.batches.push(\n+    { id: 100, itemId: 99, lot: \"NO-EXP-LATE\", qty: 1, receivedOn: \"2026-10-20\", expires: null, location: \"dry\" },\n+    { id: 101, itemId: 99, lot: \"NO-EXP-EARLY\", qty: 1, receivedOn: \"2026-10-18\", expires: null, location: \"dry\" },\n+    { id: 103, itemId: 99, lot: \"SAME-EXP-ID-HIGH\", qty: 1, receivedOn: \"2026-10-22\", expires: \"2026-11-05\", location: \"dry\" },\n+    { id: 102, itemId: 99, lot: \"SAME-EXP-ID-LOW\", qty: 1, receivedOn: \"2026-10-22\", expires: \"2026-11-05\", location: \"dry\" },\n+    { id: 104, itemId: 99, lot: \"SAME-EXP-EARLIER-REC\", qty: 1, receivedOn: \"2026-10-21\", expires: \"2026-11-05\", location: \"dry\" },\n+    { id: 105, itemId: 99, lot: \"SOONEST-EXP-NEW-REC\", qty: 1, receivedOn: \"2026-10-27\", expires: \"2026-10-29\", location: \"dry\" },\n+  );\n+\n+  const used = consume(store, 99, 6, { at, ref: \"fefo\" });\n+  assert.deepEqual(\n+    used.map((u) => u.batchId),\n+    [105, 104, 102, 103, 101, 100],\n+  );\n+});\n",
+  "permission_denials": [],
+  "cli_errors": "E1202 15:23:42.012863    2854 telemetry.go:142] error recording trajectory segment analytics: Post \"https://daily-cloudcode-pa.googleapis.com/v1internal:recordTrajectoryAnalytics\": context canceled",
+  "exit": 0,
+  "timed_out": false,
+  "stall_cap_sec": 10800,
+  "finished_reason": null,
+  "partial_response": null,
+  "isolated": false,
+  "runner_started": "2026-12-02T06:22:00.258Z",
+  "runner_commit": "1274a7a"
+}
