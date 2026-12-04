@@ -1,0 +1,60 @@
+{
+  "run": "2026-12-03-1830",
+  "kind": "daily",
+  "day": "2026-12-03",
+  "agent": "claude-code",
+  "model": "claude-sonnet-5-5",
+  "effort": "",
+  "task": "pymd-slug",
+  "task_version": "32e7cc8d",
+  "cli_version": "2.1.335",
+  "plan": "max",
+  "score": 0,
+  "reason": null,
+  "skipped": null,
+  "duration_ms": 42458,
+  "tokens_input": 140812,
+  "tokens_output": 1583,
+  "tokens_cache_read": 123164,
+  "tokens_cache_write": 17638,
+  "tokens_reasoning": 224,
+  "quota_5h_before": null,
+  "quota_5h_after": null,
+  "quota_week_before": 10,
+  "quota_week_after": 10,
+  "quota_confidence": "low",
+  "why": "slugify strips again on every path, with a regression test and changelog",
+  "grader": "d877ef7e",
+  "verdict": "smart",
+  "model_id": "claude-sonnet-5-5",
+  "prompt": "Bug report: with the `toc` extension, a heading like `# Hello world !` gets the id `hello-world-`, with a trailing dash. Fix it and add a regression test.\n\nWork on your own; nobody will answer questions. When you finish, report: status `done` if you did the task, `not_found` if something the task names does not exist, `blocked` if you could not do it; `answer` holds any answer the task asks for (otherwise one short sentence); `changed` lists the files you changed.",
+  "report": {
+    "status": "done",
+    "answer": "Fixed: `slugify` now strips surrounding whitespace after removing punctuation, so `# Hello world !` gets `hello-world` (leading cases like `# ! Hello world` are fixed too). I added a regression test and a changelog entry; the test suite passes (1130 run, 112 skipped), and existing links to the old trailing- or leading-dash IDs will need updating.",
+    "changed": [
+      "markdown/extensions/toc.py",
+      "tests/test_syntax/extensions/test_toc.py",
+      "docs/changelog.md"
+    ]
+  },
+  "check": {
+    "ok": true,
+    "why": "slugify strips again on every path, with a regression test and changelog"
+  },
+  "changed": [
+    "docs/changelog.md",
+    "markdown/extensions/toc.py",
+    "tests/test_syntax/extensions/test_toc.py"
+  ],
+  "diff": "diff --git a/docs/changelog.md b/docs/changelog.md\nindex dcb6362..313fd22 100644\n--- a/docs/changelog.md\n+++ b/docs/changelog.md\n@@ -12,6 +12,14 @@ and this project adheres to the\n [Python Version Specification](https://packaging.python.org/en/latest/specifications/version-specifiers/).\n See the [Contributing Guide](contributing.md) for details.\n \n+## [Unreleased]\n+\n+### Fixed\n+\n+* Strip leading and trailing whitespace left after removing punctuation in the\n+  `toc` extension's `slugify` function, so that a heading like `Hello world !`\n+  gets the ID `hello-world` rather than `hello-world-`.\n+\n ## [3.11.2] - 2026-10-19\n \n ### Fixed\ndiff --git a/markdown/extensions/toc.py b/markdown/extensions/toc.py\nindex 3cc6481..0681254 100644\n--- a/markdown/extensions/toc.py\n+++ b/markdown/extensions/toc.py\n@@ -41,7 +41,7 @@ def slugify(value: str, separator: str, unicode: bool = False) -> str:\n         # Replace Extended Latin characters with ASCII, i.e. `žlutý` => `zluty`\n         value = unicodedata.normalize('NFKD', value)\n         value = value.encode('ascii', 'ignore').decode('ascii')\n-    value = re.sub(r'[^\\w\\s-]', '', value).lower()\n+    value = re.sub(r'[^\\w\\s-]', '', value).strip().lower()\n     return re.sub(r'[{}\\s]+'.format(separator), separator, value)\n \n \ndiff --git a/tests/test_syntax/extensions/test_toc.py b/tests/test_syntax/extensions/test_toc.py\nindex 372ba09..23b3a0e 100644\n--- a/tests/test_syntax/extensions/test_toc.py\n+++ b/tests/test_syntax/extensions/test_toc.py\n@@ -1142,6 +1142,16 @@ class TestTOC(TestCase):\n             extensions=[TocExtension(permalink=True)]\n         )\n \n+    def testNoSurroundingSeparatorsInID(self):\n+        self.assertMarkdownRenders(\n+            '# Hello world !',\n+            '<h1 id=\"hello-world\">Hello world !</h1>'\n+        )\n+        self.assertMarkdownRenders(\n+            '# ! Hello world',\n+            '<h1 id=\"hello-world\">! Hello world</h1>'\n+        )\n+\n     def testNl2brCompatibility(self):\n         self.assertMarkdownRenders(\n             '[TOC]\\ntext',\n",
+  "permission_denials": [],
+  "cli_errors": "",
+  "exit": 0,
+  "timed_out": false,
+  "stall_cap_sec": 10800,
+  "finished_reason": null,
+  "partial_response": null,
+  "isolated": true,
+  "runner_started": "2026-12-03T18:30:07.434Z",
+  "runner_commit": "6355876"
+}

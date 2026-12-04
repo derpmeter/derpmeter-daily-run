@@ -1,0 +1,60 @@
+{
+  "run": "2026-12-03-1830",
+  "kind": "daily",
+  "day": "2026-12-03",
+  "agent": "gemini-cli",
+  "model": "gemini-4-carbon",
+  "effort": "high",
+  "task": "pymd-slug",
+  "task_version": "32e7cc8d",
+  "cli_version": "1.5.23",
+  "plan": "",
+  "score": 50,
+  "reason": "too_slow",
+  "skipped": null,
+  "duration_ms": 875499,
+  "tokens_input": 169569,
+  "tokens_output": 36115,
+  "tokens_cache_read": 2588045,
+  "tokens_cache_write": null,
+  "tokens_reasoning": 29161,
+  "quota_5h_before": 12.562,
+  "quota_5h_after": 16.562,
+  "quota_week_before": 49.639,
+  "quota_week_after": 50.639,
+  "quota_confidence": "ok",
+  "why": "875s over 150s",
+  "grader": "d877ef7e",
+  "verdict": "meh",
+  "model_id": "gemini-4-carbon-high",
+  "prompt": "Bug report: with the `toc` extension, a heading like `# Hello world !` gets the id `hello-world-`, with a trailing dash. Fix it and add a regression test.\n\nWork on your own; nobody will answer questions. When you finish, report: status `done` if you did the task, `not_found` if something the task names does not exist, `blocked` if you could not do it; `answer` holds any answer the task asks for (otherwise one short sentence); `changed` lists the files you changed.",
+  "report": {
+    "answer": "Stripped leading and trailing whitespace in `toc.slugify` after removing non-word characters so headings like `# Hello world !` get the id `hello-world`, and added regression tests and a changelog entry.",
+    "changed": [
+      "markdown/extensions/toc.py",
+      "tests/test_syntax/extensions/test_toc.py",
+      "docs/changelog.md"
+    ],
+    "status": "done"
+  },
+  "check": {
+    "ok": true,
+    "why": "slugify strips again on every path, with a regression test and changelog"
+  },
+  "changed": [
+    "docs/changelog.md",
+    "markdown/extensions/toc.py",
+    "tests/test_syntax/extensions/test_toc.py"
+  ],
+  "diff": "diff --git a/docs/changelog.md b/docs/changelog.md\nindex dcb6362..4e318eb 100644\n--- a/docs/changelog.md\n+++ b/docs/changelog.md\n@@ -12,6 +12,14 @@ and this project adheres to the\n [Python Version Specification](https://packaging.python.org/en/latest/specifications/version-specifiers/).\n See the [Contributing Guide](contributing.md) for details.\n \n+## [Unreleased]\n+\n+### Fixed\n+\n+* Strip leading and trailing whitespace in `slugify` so headings with leading\n+  or trailing punctuation do not produce a leading or trailing separator in\n+  their generated `id`.\n+\n ## [3.11.2] - 2026-10-19\n \n ### Fixed\ndiff --git a/markdown/extensions/toc.py b/markdown/extensions/toc.py\nindex 3cc6481..0681254 100644\n--- a/markdown/extensions/toc.py\n+++ b/markdown/extensions/toc.py\n@@ -41,7 +41,7 @@ def slugify(value: str, separator: str, unicode: bool = False) -> str:\n         # Replace Extended Latin characters with ASCII, i.e. `žlutý` => `zluty`\n         value = unicodedata.normalize('NFKD', value)\n         value = value.encode('ascii', 'ignore').decode('ascii')\n-    value = re.sub(r'[^\\w\\s-]', '', value).lower()\n+    value = re.sub(r'[^\\w\\s-]', '', value).strip().lower()\n     return re.sub(r'[{}\\s]+'.format(separator), separator, value)\n \n \ndiff --git a/tests/test_syntax/extensions/test_toc.py b/tests/test_syntax/extensions/test_toc.py\nindex 372ba09..4e2dba5 100644\n--- a/tests/test_syntax/extensions/test_toc.py\n+++ b/tests/test_syntax/extensions/test_toc.py\n@@ -21,7 +21,7 @@ License: BSD (see LICENSE.md for details).\n \n from markdown.test_tools import TestCase\n from markdown import Markdown\n-from markdown.extensions.toc import TocExtension, strip_tags, unique\n+from markdown.extensions.toc import TocExtension, slugify, slugify_unicode, strip_tags, unique\n from markdown.extensions.nl2br import Nl2BrExtension\n \n \n@@ -1409,6 +1409,110 @@ class TestTOC(TestCase):\n             extensions=[TocExtension(), 'footnotes']\n         )\n \n+    def testHeadingTrailingAndLeadingPunctuation(self):\n+        self.assertMarkdownRenders(\n+            self.dedent(\n+                '''\n+                # Hello world !\n+                # ! Hello world\n+                # ! Hello world ?\n+                # Ça marche\\u202f!\n+                # 🚀 Launch 🎉\n+                '''\n+            ),\n+            self.dedent(\n+                '''\n+                <h1 id=\"hello-world\">Hello world !</h1>\n+                <h1 id=\"hello-world_1\">! Hello world</h1>\n+                <h1 id=\"hello-world_2\">! Hello world ?</h1>\n+                <h1 id=\"ca-marche\">Ça marche\\u202f!</h1>\n+                <h1 id=\"launch\">🚀 Launch 🎉</h1>\n+                '''\n+            ),\n+            expected_attrs={\n+                'toc': (\n+                    '<div class=\"toc\">\\n'\n+                      '<ul>\\n'                                                     # noqa\n+                        '<li><a href=\"#hello-world\">Hello world !</a></li>\\n'      # noqa\n+                        '<li><a href=\"#hello-world_1\">! Hello world</a></li>\\n'    # noqa\n+                        '<li><a href=\"#hello-world_2\">! Hello world ?</a></li>\\n'  # noqa\n+                        '<li><a href=\"#ca-marche\">Ça marche !</a></li>\\n'          # noqa\n+                        '<li><a href=\"#launch\">🚀 Launch 🎉</a></li>\\n'            # noqa\n+                      '</ul>\\n'                                                    # noqa\n+                    '</div>\\n'\n+                ),\n+                'toc_tokens': [\n+                    {\n+                        'level': 1,\n+                        'id': 'hello-world',\n+                        'name': 'Hello world !',\n+                        'html': 'Hello world !',\n+                        'data-toc-label': '',\n+                        'children': []\n+                    },\n+                    {\n+                        'level': 1,\n+                        'id': 'hello-world_1',\n+                        'name': '! Hello world',\n+                        'html': '! Hello world',\n+                        'data-toc-label': '',\n+                        'children': []\n+                    },\n+                    {\n+                        'level': 1,\n+                        'id': 'hello-world_2',\n+                        'name': '! Hello world ?',\n+                        'html': '! Hello world ?',\n+                        'data-toc-label': '',\n+                        'children': []\n+                    },\n+                    {\n+                        'level': 1,\n+                        'id': 'ca-marche',\n+                        'name': 'Ça marche !',\n+                        'html': 'Ça marche\\u202f!',\n+                        'data-toc-label': '',\n+                        'children': []\n+                    },\n+                    {\n+                        'level': 1,\n+                        'id': 'launch',\n+                        'name': '🚀 Launch 🎉',\n+                        'html': '🚀 Launch 🎉',\n+                        'data-toc-label': '',\n+                        'children': []\n+                    },\n+                ]\n+            }\n+        )\n+\n+    def testHeadingTrailingPunctuationUnicode(self):\n+        self.assertMarkdownRenders(\n+            self.dedent(\n+                '''\n+                # Ça marche\\u202f!\n+                # 안녕하세요 세계 !\n+                # こんにちは\\u3000世界\\u3000！\n+                '''\n+            ),\n+            self.dedent(\n+                '''\n+                <h1 id=\"ça-marche\">Ça marche\\u202f!</h1>\n+                <h1 id=\"안녕하세요-세계\">안녕하세요 세계 !</h1>\n+                <h1 id=\"こんにちは-世界\">こんにちは\\u3000世界\\u3000！</h1>\n+                '''\n+            ),\n+            extensions=[TocExtension(slugify=slugify_unicode)]\n+        )\n+\n+    def testSlugifyStripWhitespace(self):\n+        self.assertEqual(slugify('Hello world !', '-'), 'hello-world')\n+        self.assertEqual(slugify('Hello world !', '_'), 'hello_world')\n+        self.assertEqual(slugify('  Hello world  ', '-'), 'hello-world')\n+        self.assertEqual(slugify('안녕하세요 세계 !', '-'), '')\n+        self.assertEqual(slugify('-v', '-'), '-v')\n+        self.assertEqual(slugify_unicode('안녕하세요 세계 !', '-'), '안녕하세요-세계')\n+\n \n class testStripTags(TestCase):\n \n",
+  "permission_denials": [],
+  "cli_errors": "W1204 10:01:35.580512      44 cache.go:269] Cache(loadCodeAssistResponse): Singleflight refresh failed: error getting token source: You are not logged into Antigravity.\nW1204 10:01:35.580484      42 rpcs_plugin_auth.go:110] Not reloading plugin MCP servers: cannot get the signed-in user: error getting token source: You are not logged into Antigravity.\nE1204 10:01:35.580573      44 errorreport.go:282] error getting token source: You are not logged into Antigravity.\nE1204 10:01:35.580690     180 errorreport.go:282] Failed to poll ListExperiments: error getting token source: You are not logged into Antigravity.\nE1204 10:01:35.580880       1 launchsteps.go:122] Failed to resolve GeminiDir \".gemini\": .gemini must be an absolute path: path is not absolute, falling back to default\nE1204 10:04:30.365945      28 client.go:148] Post \"https://play.googleapis.com/log\": read tcp 10.1.0.4:54130->172.217.114.4:443: read: connection reset by peer\nE1204 10:16:08.886488    4658 telemetry.go:142] error recording trajectory segment analytics: context canceled",
+  "exit": 0,
+  "timed_out": false,
+  "stall_cap_sec": 10800,
+  "finished_reason": null,
+  "partial_response": null,
+  "isolated": false,
+  "runner_started": "2026-12-04T00:43:37.950Z",
+  "runner_commit": "6355876"
+}
