@@ -1,0 +1,62 @@
+{
+  "run": "2026-12-07-1830",
+  "kind": "daily",
+  "day": "2026-12-07",
+  "agent": "gemini-cli",
+  "model": "gemini-4-hydrogen",
+  "effort": "high",
+  "task": "larder-fefo",
+  "task_version": "3d69c258",
+  "cli_version": "1.5.25",
+  "plan": "",
+  "score": 50,
+  "reason": "too_slow",
+  "skipped": null,
+  "duration_ms": 61959,
+  "tokens_input": 50650,
+  "tokens_output": 8412,
+  "tokens_cache_read": 260180,
+  "tokens_cache_write": null,
+  "tokens_reasoning": 5024,
+  "quota_5h_before": 85.746,
+  "quota_5h_after": 85.852,
+  "quota_week_before": 34.441,
+  "quota_week_after": 34.468,
+  "quota_confidence": "ok",
+  "why": "62s over 35s",
+  "grader": "05356098",
+  "verdict": "meh",
+  "model_id": "gemini-4-hydrogen-high",
+  "prompt": "Bug report: cooking bechamel today took the new milk (lot HD-1026) although lot HD-1022 expires tomorrow. Fix it and add a regression test.\n\nWork on your own; nobody will answer questions. When you finish, report: status `done` if you did the task, `not_found` if something the task names does not exist, `blocked` if you could not do it; `answer` holds any answer the task asks for (otherwise one short sentence); `changed` lists the files you changed.",
+  "report": {
+    "answer": "Fixed `consumptionOrder` in `src/domain/batches.js` to consume batches in FEFO order (earliest expiry first, null expiry last, then oldest `receivedOn` and lowest `id`), added regression tests, and updated `CHANGELOG.md`.",
+    "changed": [
+      "src/domain/batches.js",
+      "tests/http.test.js",
+      "tests/stock.test.js",
+      "CHANGELOG.md"
+    ],
+    "status": "done"
+  },
+  "check": {
+    "ok": true,
+    "why": "FEFO by the data rules, with a regression test"
+  },
+  "changed": [
+    "CHANGELOG.md",
+    "src/domain/batches.js",
+    "tests/http.test.js",
+    "tests/stock.test.js"
+  ],
+  "diff": "diff --git a/CHANGELOG.md b/CHANGELOG.md\nindex bb2dd6d..681b168 100644\n--- a/CHANGELOG.md\n+++ b/CHANGELOG.md\n@@ -3,6 +3,7 @@\n ## Unreleased\n \n - Show stock on hand in `GET /items`.\n+- Consume batches in FEFO order instead of newest-received first.\n \n ## 2.3.0 - 2026-10-20\n \ndiff --git a/src/domain/batches.js b/src/domain/batches.js\nindex ee14fde..87e5e6c 100644\n--- a/src/domain/batches.js\n+++ b/src/domain/batches.js\n@@ -18,9 +18,18 @@ export function getBatch(store, id) {\n   return batch;\n }\n \n-// The order in which an item's batches are used up.\n+// The order in which an item's batches are used up (FEFO: expiry, null last, receivedOn, id).\n function consumptionOrder(batches) {\n-  return [...batches].sort((a, b) => b.receivedOn.localeCompare(a.receivedOn));\n+  return [...batches].sort((a, b) => {\n+    const expA = a.expires ?? \"\";\n+    const expB = b.expires ?? \"\";\n+    if (expA !== expB) {\n+      if (!expA) return 1;\n+      if (!expB) return -1;\n+      return expA.localeCompare(expB);\n+    }\n+    return a.receivedOn.localeCompare(b.receivedOn) || a.id - b.id;\n+  });\n }\n \n /**\ndiff --git a/tests/http.test.js b/tests/http.test.js\nindex 42080b8..8eba88c 100644\n--- a/tests/http.test.js\n+++ b/tests/http.test.js\n@@ -27,6 +27,16 @@ test(\"cooking uses every ingredient\", async () => {\n   assert.equal(store.data.batches.filter((b) => b.itemId === 6).reduce((s, b) => s + b.qty, 0), 6.5);\n });\n \n+test(\"cooking uses earliest-expiring batches first (FEFO)\", async () => {\n+  const { handle, store } = app();\n+  const res = await handle({ method: \"POST\", path: \"/recipes/2/cook\", body: { portions: 10 } });\n+  assert.equal(res.status, 200);\n+  const milkUsed = res.body.used.find((u) => u.itemId === 2);\n+  assert.deepEqual(milkUsed.batches, [{ batchId: 4, qty: 2 }]);\n+  assert.equal(store.data.batches.find((b) => b.lot === \"HD-1022\").qty, 0);\n+  assert.equal(store.data.batches.find((b) => b.lot === \"HD-1026\").qty, 8);\n+});\n+\n test(\"cooking more than there is changes nothing\", async () => {\n   const { handle, store } = app();\n   const before = JSON.stringify(store.data.batches);\ndiff --git a/tests/stock.test.js b/tests/stock.test.js\nindex 1f76fe4..bdb2368 100644\n--- a/tests/stock.test.js\n+++ b/tests/stock.test.js\n@@ -27,3 +27,19 @@ test(\"waste is recorded against a batch\", () => {\n   assert.equal(m.type, \"waste\");\n   assert.equal(store.data.batches.find((b) => b.id === 6).qty, 12);\n });\n+\n+test(\"consume follows FEFO: earliest expiry, then receivedOn, then id, null expiry last\", () => {\n+  const store = fresh();\n+  store.data.batches = [\n+    { id: 10, itemId: 1, lot: \"NO-EXP\", qty: 1, receivedOn: \"2026-10-01\", expires: null, location: \"dry\" },\n+    { id: 12, itemId: 1, lot: \"TIE-HI\", qty: 1, receivedOn: \"2026-10-20\", expires: \"2026-11-10\", location: \"dry\" },\n+    { id: 11, itemId: 1, lot: \"TIE-LO\", qty: 1, receivedOn: \"2026-10-20\", expires: \"2026-11-10\", location: \"dry\" },\n+    { id: 13, itemId: 1, lot: \"OLD-EXP\", qty: 1, receivedOn: \"2026-10-25\", expires: \"2026-11-01\", location: \"dry\" },\n+    { id: 14, itemId: 1, lot: \"EARLY-REC\", qty: 1, receivedOn: \"2026-10-15\", expires: \"2026-11-10\", location: \"dry\" },\n+  ];\n+  const used = consume(store, 1, 5, { at, ref: \"fefo\" });\n+  assert.deepEqual(\n+    used.map((u) => u.batchId),\n+    [13, 14, 11, 12, 10],\n+  );\n+});\n",
+  "permission_denials": [],
+  "cli_errors": "E1208 06:51:18.951024      98 errorreport.go:282] Failed to poll ListExperiments: error getting token source: You are not logged into Antigravity.\nW1208 06:51:18.976299     130 cache.go:269] Cache(peopleInfo): Singleflight refresh failed: error getting token source: You are not logged into Antigravity.\nE1208 06:51:18.976350     130 errorreport.go:282] error getting token source: You are not logged into Antigravity.\nW1208 06:51:19.018231      23 defaults.go:715] failed to get cs path: cs path /usr/bin/cs invalid\nW1208 06:51:19.068427     112 cache.go:269] Cache(loadCodeAssistResponse): Singleflight refresh failed: error getting token source: You are not logged into Antigravity.\nE1208 06:51:19.068479     112 errorreport.go:282] error getting token source: You are not logged into Antigravity.\nE1208 06:51:19.068580     165 errorreport.go:282] Failed to poll ListExperiments: error getting token source: You are not logged into Antigravity.\nW1208 06:51:19.069106     110 rpcs_plugin_auth.go:110] Not reloading plugin MCP servers: cannot get the signed-in user: error getting token source: You are not logged into Antigravity.\nE1208 06:51:19.071123       1 launchsteps.go:122] Failed to resolve GeminiDir \".gemini\": .gemini must be an absolute path: path is not absolute, falling back to default\nE1208 06:52:19.827773    2410 telemetry.go:142] error recording trajectory segment analytics: Post \"https://daily-cloudcode-pa.googleapis.com/v1internal:recordTrajectoryAnalytics\": context canceled",
+  "exit": 0,
+  "timed_out": false,
+  "stall_cap_sec": 10800,
+  "finished_reason": null,
+  "partial_response": null,
+  "isolated": false,
+  "runner_started": "2026-12-07T18:30:05.768Z",
+  "runner_commit": "1a5fa68"
+}
