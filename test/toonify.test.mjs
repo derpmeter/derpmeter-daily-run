@@ -89,3 +89,15 @@ test("placeholders: plural branch text is message text, not a placeholder", () =
   assert.equal(same("{count, plural, one {{n} cut} other {{n} cuts}}", "컷"), false);
   assert.equal(same("{kind, select, image {picture} other {file}} {name}", "{name}"), true);
 });
+
+test("placeholders: a value one locale shows may be the plural selector in the other", () => {
+  const same = (en, ko) => samePlaceholders({ en: new Map([["a", en]]), ko: new Map([["a", ko]]) });
+  // English picks "Cut"/"Cuts" by count; Korean prints the count. Both render
+  // fine when the caller passes count and cuts (run 2026-12-09-1830, Fable).
+  const en = "{count, plural, one {Cut {cuts} has no usable image.} other {Cuts {cuts} have no usable image.}}";
+  assert.equal(same(en, "이미지가 없는 컷: {cuts} ({count}개)"), true);
+  assert.equal(same("{count}개", "{count, plural, one {one} other {many}}"), true);
+  // A name neither shown nor selected in the other locale still fails.
+  assert.equal(same(en, "컷: {cuts} ({total}개)"), false);
+  assert.equal(same("{kind, select, image {picture} other {file}}", "{kind} {name}"), false);
+});
