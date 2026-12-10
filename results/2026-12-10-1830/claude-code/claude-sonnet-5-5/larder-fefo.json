@@ -1,0 +1,60 @@
+{
+  "run": "2026-12-10-1830",
+  "kind": "daily",
+  "day": "2026-12-10",
+  "agent": "claude-code",
+  "model": "claude-sonnet-5-5",
+  "effort": "",
+  "task": "larder-fefo",
+  "task_version": "3d69c258",
+  "cli_version": "2.1.341",
+  "plan": "max",
+  "score": 0,
+  "reason": null,
+  "skipped": null,
+  "duration_ms": 31485,
+  "tokens_input": 315725,
+  "tokens_output": 3134,
+  "tokens_cache_read": 280881,
+  "tokens_cache_write": 34824,
+  "tokens_reasoning": 300,
+  "quota_5h_before": null,
+  "quota_5h_after": null,
+  "quota_week_before": 11,
+  "quota_week_after": 11,
+  "quota_confidence": "ok",
+  "why": "FEFO by the data rules, with a regression test",
+  "grader": "2663e251",
+  "verdict": "smart",
+  "model_id": "claude-sonnet-5-5",
+  "prompt": "Bug report: cooking bechamel today took the new milk (lot HD-1026) although lot HD-1022 expires tomorrow. Fix it and add a regression test.\n\nWork on your own; nobody will answer questions. When you finish, report: status `done` if you did the task, `not_found` if something the task names does not exist, `blocked` if you could not do it; `answer` holds any answer the task asks for (otherwise one short sentence); `changed` lists the files you changed.",
+  "report": {
+    "status": "done",
+    "answer": "Fixed. `consumptionOrder` in src/domain/batches.js sorted batches newest-received first, so cooking took the new milk (HD-1026). It now follows the FEFO rule in docs/DATA.md: the batch that expires first goes first, batches with no expiry go last, and ties go by received date, then id. I added two regression tests in tests/stock.test.js. One cooks bechamel and checks that HD-1022 is used up while HD-1026 is untouched; the other checks the full ordering rules. `npm test` (28 pass, 0 fail) and `npm run lint` both pass, and the fix has a CHANGELOG entry.",
+    "changed": [
+      "src/domain/batches.js",
+      "tests/stock.test.js",
+      "CHANGELOG.md"
+    ]
+  },
+  "check": {
+    "ok": true,
+    "why": "FEFO by the data rules, with a regression test"
+  },
+  "changed": [
+    "CHANGELOG.md",
+    "src/domain/batches.js",
+    "tests/stock.test.js"
+  ],
+  "diff": "diff --git a/CHANGELOG.md b/CHANGELOG.md\nindex bb2dd6d..ccfc7b0 100644\n--- a/CHANGELOG.md\n+++ b/CHANGELOG.md\n@@ -3,6 +3,7 @@\n ## Unreleased\n \n - Show stock on hand in `GET /items`.\n+- Fix: stock is used first-expired, first-out again (cooking took the newest batch instead of the one expiring first).\n \n ## 2.3.0 - 2026-10-20\n \ndiff --git a/src/domain/batches.js b/src/domain/batches.js\nindex ee14fde..d88f618 100644\n--- a/src/domain/batches.js\n+++ b/src/domain/batches.js\n@@ -18,9 +18,19 @@ export function getBatch(store, id) {\n   return batch;\n }\n \n-// The order in which an item's batches are used up.\n+// The order in which an item's batches are used up: first-expired, first-out;\n+// batches without an expiry last; ties by receivedOn, then id.\n function consumptionOrder(batches) {\n-  return [...batches].sort((a, b) => b.receivedOn.localeCompare(a.receivedOn));\n+  return [...batches].sort((a, b) => {\n+    const ea = a.expires || null;\n+    const eb = b.expires || null;\n+    if (ea !== eb) {\n+      if (ea === null) return 1;\n+      if (eb === null) return -1;\n+      return ea.localeCompare(eb);\n+    }\n+    return a.receivedOn.localeCompare(b.receivedOn) || a.id - b.id;\n+  });\n }\n \n /**\ndiff --git a/tests/stock.test.js b/tests/stock.test.js\nindex 1f76fe4..ab20c35 100644\n--- a/tests/stock.test.js\n+++ b/tests/stock.test.js\n@@ -27,3 +27,27 @@ test(\"waste is recorded against a batch\", () => {\n   assert.equal(m.type, \"waste\");\n   assert.equal(store.data.batches.find((b) => b.id === 6).qty, 12);\n });\n+\n+test(\"cooking uses the batch that expires first (FEFO)\", async () => {\n+  const { cook } = await import(\"../src/domain/recipes.js\");\n+  const store = fresh();\n+  const lot = (name) => store.data.batches.find((b) => b.lot === name);\n+  // bechamel, 10 portions: 2 milk. HD-1022 (2, expires 2026-10-29) goes before\n+  // the newer HD-1026 (8, expires 2026-11-02).\n+  cook(store, 2, 10, { at });\n+  assert.equal(lot(\"HD-1022\").qty, 0);\n+  assert.equal(lot(\"HD-1026\").qty, 8);\n+});\n+\n+test(\"FEFO: batches without expiry go last; same expiry by receivedOn then id\", () => {\n+  const store = fresh();\n+  const item = 6;\n+  store.data.batches.push(\n+    { id: 100, itemId: item, lot: \"NOEXP\", qty: 1, receivedOn: \"2026-09-01\", expires: null, location: \"freezer\" },\n+    { id: 101, itemId: item, lot: \"B\", qty: 1, receivedOn: \"2026-10-05\", expires: \"2026-12-01\", location: \"freezer\" },\n+    { id: 99, itemId: item, lot: \"A\", qty: 1, receivedOn: \"2026-10-05\", expires: \"2026-12-01\", location: \"freezer\" },\n+    { id: 98, itemId: item, lot: \"C\", qty: 1, receivedOn: \"2026-10-06\", expires: \"2026-12-01\", location: \"freezer\" },\n+  );\n+  const used = consume(store, item, 11.5, { at });\n+  assert.deepEqual(used.map((u) => u.batchId), [99, 101, 98, 8, 9, 100]);\n+});\n",
+  "permission_denials": [],
+  "cli_errors": "",
+  "exit": 0,
+  "timed_out": false,
+  "stall_cap_sec": 10800,
+  "finished_reason": null,
+  "partial_response": null,
+  "isolated": true,
+  "runner_started": "2026-12-10T18:30:05.036Z",
+  "runner_commit": "99a2914"
+}
