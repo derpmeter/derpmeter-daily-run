@@ -2,6 +2,10 @@
 
 Every change to the models, the chores and the grading, newest first, with the reason. When the grading changes, every past run is scored again from its raw results (`bin/regrade.mjs`), so compared runs always use one grader. The original records stay.
 
+## 2026-12-10 · Toonify: a count one language prints may pick the plural form in the other
+
+- The placeholder check failed a message whose English text uses `{count}` only to choose "Cut" or "Cuts", while the Korean text prints the count: `{count, plural, one {Cut {cuts} has …} other {Cuts {cuts} have …}}` against `… {cuts} ({count}개)`. The page passes both `count` and `cuts`, so both languages show the right text; nothing a user sees is wrong. Now a value that one language shows passes when the other language shows it or uses it to choose a plural or select branch. A value that the other language does not use at all still fails (`lib/toonify.mjs`, `test/toonify.test.mjs`). Every past run was regraded: 2026-12-09 (`2026-12-09-1830`) Claude Fable 5.2 (`toon-image-fetch`) moves from Meh to Smart. No other score changed.
+
 ## 2026-12-02 · Gemini 4 Argon ends
 
 - Antigravity updated itself to 1.5.21 during run `2026-12-01-1830` (2026-12-02 KST) and no longer lists `gemini-4-argon` among its models, so that run skipped it. Gemini 4 Argon's part of the experiment ends here: its last run is `2026-11-29-1830`, after 32 runs from `2026-10-27-1341`. Its past votes stay as they are. It is removed from `grid.json` and from the every-other-day schedule; Gemini 4 Carbon still runs every other day. The grading did not change; no score changed.
