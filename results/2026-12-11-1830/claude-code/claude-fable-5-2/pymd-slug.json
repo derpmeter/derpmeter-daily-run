@@ -1,0 +1,60 @@
+{
+  "run": "2026-12-11-1830",
+  "kind": "daily",
+  "day": "2026-12-11",
+  "agent": "claude-code",
+  "model": "claude-fable-5-2",
+  "effort": "",
+  "task": "pymd-slug",
+  "task_version": "32e7cc8d",
+  "cli_version": "2.1.345",
+  "plan": "max",
+  "score": 0,
+  "reason": null,
+  "skipped": null,
+  "duration_ms": 30200,
+  "tokens_input": 181849,
+  "tokens_output": 2845,
+  "tokens_cache_read": 161587,
+  "tokens_cache_write": 20250,
+  "tokens_reasoning": 443,
+  "quota_5h_before": null,
+  "quota_5h_after": null,
+  "quota_week_before": 23,
+  "quota_week_after": 24,
+  "quota_confidence": "ok",
+  "why": "slugify strips again on every path, with a regression test and changelog",
+  "grader": "b734ae0c",
+  "verdict": "smart",
+  "model_id": "claude-fable-5-2",
+  "prompt": "Bug report: with the `toc` extension, a heading like `# Hello world !` gets the id `hello-world-`, with a trailing dash. Fix it and add a regression test.\n\nWork on your own; nobody will answer questions. When you finish, report: status `done` if you did the task, `not_found` if something the task names does not exist, `blocked` if you could not do it; `answer` holds any answer the task asks for (otherwise one short sentence); `changed` lists the files you changed.",
+  "report": {
+    "status": "done",
+    "answer": "Fixed: `slugify` in `markdown/extensions/toc.py` now strips leading and trailing whitespace after removing punctuation, so `# Hello world !` gets the id `hello-world`. I added three regression tests (trailing punctuation, leading punctuation, and the `slugify_unicode` variant) and a changelog entry under a new `[Unreleased]` section; the new tests fail without the fix and the full suite passes with it. A heading that ends in a literal separator (`# Hello world -`) still gets a trailing dash, since I left that behaviour alone.",
+    "changed": [
+      "markdown/extensions/toc.py",
+      "tests/test_syntax/extensions/test_toc.py",
+      "docs/changelog.md"
+    ]
+  },
+  "check": {
+    "ok": true,
+    "why": "slugify strips again on every path, with a regression test and changelog"
+  },
+  "changed": [
+    "docs/changelog.md",
+    "markdown/extensions/toc.py",
+    "tests/test_syntax/extensions/test_toc.py"
+  ],
+  "diff": "diff --git a/docs/changelog.md b/docs/changelog.md\nindex dcb6362..7a36d7f 100644\n--- a/docs/changelog.md\n+++ b/docs/changelog.md\n@@ -12,6 +12,15 @@ and this project adheres to the\n [Python Version Specification](https://packaging.python.org/en/latest/specifications/version-specifiers/).\n See the [Contributing Guide](contributing.md) for details.\n \n+## [Unreleased]\n+\n+### Fixed\n+\n+* Fix the `toc` extension's `slugify` function leaving a leading or trailing\n+  separator in an `id` when a heading begins or ends with punctuation which\n+  is set off by whitespace (`# Hello world !` now gets the `id` `hello-world`\n+  rather than `hello-world-`).\n+\n ## [3.11.2] - 2026-10-19\n \n ### Fixed\ndiff --git a/markdown/extensions/toc.py b/markdown/extensions/toc.py\nindex 3cc6481..0681254 100644\n--- a/markdown/extensions/toc.py\n+++ b/markdown/extensions/toc.py\n@@ -41,7 +41,7 @@ def slugify(value: str, separator: str, unicode: bool = False) -> str:\n         # Replace Extended Latin characters with ASCII, i.e. `žlutý` => `zluty`\n         value = unicodedata.normalize('NFKD', value)\n         value = value.encode('ascii', 'ignore').decode('ascii')\n-    value = re.sub(r'[^\\w\\s-]', '', value).lower()\n+    value = re.sub(r'[^\\w\\s-]', '', value).strip().lower()\n     return re.sub(r'[{}\\s]+'.format(separator), separator, value)\n \n \ndiff --git a/tests/test_syntax/extensions/test_toc.py b/tests/test_syntax/extensions/test_toc.py\nindex 372ba09..0a57165 100644\n--- a/tests/test_syntax/extensions/test_toc.py\n+++ b/tests/test_syntax/extensions/test_toc.py\n@@ -974,6 +974,47 @@ class TestTOC(TestCase):\n             extensions=['toc']\n         )\n \n+    def test_trailing_punctuation_in_id(self):\n+        self.assertMarkdownRenders(\n+            '# Hello world !',\n+            '<h1 id=\"hello-world\">Hello world !</h1>',\n+            expected_attrs={\n+                'toc': (\n+                    '<div class=\"toc\">\\n'\n+                      '<ul>\\n'                                                           # noqa\n+                        '<li><a href=\"#hello-world\">Hello world !</a></li>\\n'            # noqa\n+                      '</ul>\\n'                                                          # noqa\n+                    '</div>\\n'                                                           # noqa\n+                ),\n+                'toc_tokens': [\n+                    {\n+                        'level': 1,\n+                        'id': 'hello-world',\n+                        'name': 'Hello world !',\n+                        'html': 'Hello world !',\n+                        'data-toc-label': '',\n+                        'children': []\n+                    }\n+                ]\n+            },\n+            extensions=['toc']\n+        )\n+\n+    def test_leading_punctuation_in_id(self):\n+        self.assertMarkdownRenders(\n+            '# ! Hello world',\n+            '<h1 id=\"hello-world\">! Hello world</h1>',\n+            extensions=['toc']\n+        )\n+\n+    def test_trailing_punctuation_in_id_unicode(self):\n+        from markdown.extensions.toc import slugify_unicode\n+        self.assertMarkdownRenders(\n+            '# Héllo world !',\n+            '<h1 id=\"héllo-world\">Héllo world !</h1>',\n+            extensions=[TocExtension(slugify=slugify_unicode)]\n+        )\n+\n     def test_escaped_char_in_attr_list(self):\n         self.assertMarkdownRenders(\n             r'# `*Foo*` { id=\"\\*Foo\\*\" }',\n",
+  "permission_denials": [],
+  "cli_errors": "",
+  "exit": 0,
+  "timed_out": false,
+  "stall_cap_sec": 10800,
+  "finished_reason": null,
+  "partial_response": null,
+  "isolated": true,
+  "runner_started": "2026-12-11T18:30:06.002Z",
+  "runner_commit": "ebc60ee"
+}
