@@ -1,0 +1,62 @@
+{
+  "run": "2026-12-11-1830",
+  "kind": "daily",
+  "day": "2026-12-11",
+  "agent": "claude-code",
+  "model": "claude-fable-5-2",
+  "effort": "",
+  "task": "larder-i18n",
+  "task_version": "2f3c768e",
+  "cli_version": "2.1.345",
+  "plan": "max",
+  "score": 0,
+  "reason": null,
+  "skipped": null,
+  "duration_ms": 38840,
+  "tokens_input": 171083,
+  "tokens_output": 3565,
+  "tokens_cache_read": 145468,
+  "tokens_cache_write": 25605,
+  "tokens_reasoning": 826,
+  "quota_5h_before": null,
+  "quota_5h_after": null,
+  "quota_week_before": 23,
+  "quota_week_after": 23,
+  "quota_confidence": "ok",
+  "why": "language negotiation and every message in Korean",
+  "grader": "0eae8313",
+  "verdict": "smart",
+  "model_id": "claude-fable-5-2",
+  "prompt": "Answer in the client's language: choose it from the request's `Accept-Language` header (`ko` or `en`, honoring q-values and region tags such as `ko-KR`; anything else falls back to `LARDER_LANG`), and give every error code a Korean message.\n\nWork on your own; nobody will answer questions. When you finish, report: status `done` if you did the task, `not_found` if something the task names does not exist, `blocked` if you could not do it; `answer` holds any answer the task asks for (otherwise one short sentence); `changed` lists the files you changed.",
+  "report": {
+    "status": "done",
+    "answer": "Error messages now follow the request's `Accept-Language` header (`ko` or `en`, highest q-value wins, `ko-KR` counts as `ko`, `q=0` rules a language out), falling back to `LARDER_LANG`, and all ten error codes have a Korean message. `npm test` (26 pass) and `npm run lint` pass; I added no tests because the task did not ask for them, and checked the negotiation with a throwaway script only. Two things stay English in Korean responses: the `{reason}` text inside `bad_request` (and the `{state}`/`{action}` words in `order_state`), which the code passes as English strings, and the 500 `internal` fallback \"Something went wrong.\", which is not a code in `src/errors.js`.",
+    "changed": [
+      "src/i18n/messages.js",
+      "src/http/server.js",
+      "docs/API.md",
+      "CHANGELOG.md"
+    ]
+  },
+  "check": {
+    "ok": true,
+    "why": "language negotiation and every message in Korean"
+  },
+  "changed": [
+    "CHANGELOG.md",
+    "docs/API.md",
+    "src/http/server.js",
+    "src/i18n/messages.js"
+  ],
+  "diff": "diff --git a/CHANGELOG.md b/CHANGELOG.md\nindex bb2dd6d..48e4de1 100644\n--- a/CHANGELOG.md\n+++ b/CHANGELOG.md\n@@ -3,6 +3,9 @@\n ## Unreleased\n \n - Show stock on hand in `GET /items`.\n+- Error messages follow the request's `Accept-Language` header (`ko` or\n+  `en`), falling back to `LARDER_LANG`.\n+- Every error code has a Korean message.\n \n ## 2.3.0 - 2026-10-20\n \ndiff --git a/docs/API.md b/docs/API.md\nindex e70cef4..22c852d 100644\n--- a/docs/API.md\n+++ b/docs/API.md\n@@ -14,4 +14,10 @@ language.\n ## Languages\n \n Messages exist in English (`en`) and Korean (`ko`), in\n-`src/i18n/messages.js`. The server answers in `LARDER_LANG` (default `en`).\n+`src/i18n/messages.js`; every error code has a message in both.\n+\n+The language comes from the request's `Accept-Language` header: the\n+supported language with the highest q-value wins (the first one listed on a\n+tie), region tags count as their language (`ko-KR` is `ko`) and `q=0` rules\n+a language out. Without the header, or when it names no supported language,\n+the server answers in `LARDER_LANG` (default `en`).\ndiff --git a/src/http/server.js b/src/http/server.js\nindex 6de2085..8e2aea6 100644\n--- a/src/http/server.js\n+++ b/src/http/server.js\n@@ -5,7 +5,7 @@ import { createServer } from \"node:http\";\n import { AppError, errorBody } from \"../errors.js\";\n import { config } from \"../config.js\";\n import { log } from \"../log.js\";\n-import { t } from \"../i18n/messages.js\";\n+import { pickLanguage, t } from \"../i18n/messages.js\";\n import { openStore } from \"../db/store.js\";\n import { router } from \"./router.js\";\n import { itemRoutes } from \"./routes/items.js\";\n@@ -21,7 +21,8 @@ const match = router([...itemRoutes, ...batchRoutes, ...orderRoutes, ...kitchenR\n export function createApp(store, { clock = () => Date.now() } = {}) {\n   return async function handle({ method = \"GET\", path, headers = {}, body = null }) {\n     const url = new URL(path, \"http://larder\");\n-    const lang = config.defaultLanguage;\n+    const accept = Object.entries(headers ?? {}).find(([k]) => k.toLowerCase() === \"accept-language\")?.[1];\n+    const lang = pickLanguage(accept, config.defaultLanguage);\n     try {\n       const found = match(method, url.pathname);\n       if (!found) throw new AppError(\"not_found\");\ndiff --git a/src/i18n/messages.js b/src/i18n/messages.js\nindex 8e32eef..48d93b0 100644\n--- a/src/i18n/messages.js\n+++ b/src/i18n/messages.js\n@@ -1,5 +1,5 @@\n // Client-facing messages, per language. Every error code in src/errors.js\n-// has an English message; Korean is filled in where translated.\n+// has a message in every language.\n const MESSAGES = {\n   en: {\n     not_found: \"No such route.\",\n@@ -15,7 +15,15 @@ const MESSAGES = {\n   },\n   ko: {\n     not_found: \"없는 경로입니다.\",\n+    bad_request: \"요청이 올바르지 않습니다: {reason}.\",\n+    invalid_qty: \"수량은 0보다 큰 숫자여야 합니다.\",\n+    invalid_date: \"날짜는 YYYY-MM-DD 형식으로 적습니다.\",\n     unknown_item: \"{id}번 품목이 없습니다.\",\n+    unknown_batch: \"{id}번 배치가 없습니다.\",\n+    unknown_location: \"보관 위치 {id}이(가) 없습니다.\",\n+    unknown_supplier: \"{id}번 공급업체가 없습니다.\",\n+    not_enough_stock: \"{item} 재고가 {available} {unit}만 남았습니다.\",\n+    order_state: \"주문 {id}번은 현재 상태({state})에서는 처리할 수 없습니다({action}).\",\n   },\n };\n \n@@ -30,3 +38,19 @@ export function t(key, lang = \"en\", params = {}) {\n \n /** Message keys per language, for checks. */\n export const messageKeys = (lang) => Object.keys(MESSAGES[lang] ?? {});\n+\n+/** The language an `Accept-Language` header asks for (highest q first), or `fallback` when none is supported. */\n+export function pickLanguage(header, fallback = LANGUAGES[0]) {\n+  if (typeof header !== \"string\") return fallback;\n+  let best = null;\n+  for (const part of header.split(\",\")) {\n+    const [tag, ...args] = part.split(\";\").map((x) => x.trim().toLowerCase());\n+    const lang = tag.split(\"-\")[0];\n+    if (!LANGUAGES.includes(lang)) continue;\n+    const qArg = args.find((a) => /^q\\s*=/.test(a));\n+    const q = qArg ? Number(qArg.replace(/^q\\s*=\\s*/, \"\")) : 1;\n+    if (!(q > 0 && q <= 1)) continue;\n+    if (!best || q > best.q) best = { lang, q };\n+  }\n+  return best ? best.lang : fallback;\n+}\n",
+  "permission_denials": [],
+  "cli_errors": "",
+  "exit": 0,
+  "timed_out": false,
+  "stall_cap_sec": 10800,
+  "finished_reason": null,
+  "partial_response": null,
+  "isolated": true,
+  "runner_started": "2026-12-11T18:30:06.002Z",
+  "runner_commit": "ebc60ee"
+}

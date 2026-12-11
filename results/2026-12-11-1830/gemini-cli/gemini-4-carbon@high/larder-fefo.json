@@ -1,0 +1,60 @@
+{
+  "run": "2026-12-11-1830",
+  "kind": "daily",
+  "day": "2026-12-11",
+  "agent": "gemini-cli",
+  "model": "gemini-4-carbon",
+  "effort": "high",
+  "task": "larder-fefo",
+  "task_version": "3d69c258",
+  "cli_version": "1.5.29",
+  "plan": "",
+  "score": 50,
+  "reason": "too_slow",
+  "skipped": null,
+  "duration_ms": 296683,
+  "tokens_input": 118312,
+  "tokens_output": 19879,
+  "tokens_cache_read": 484984,
+  "tokens_cache_write": null,
+  "tokens_reasoning": 14301,
+  "quota_5h_before": 0,
+  "quota_5h_after": 2.162,
+  "quota_week_before": 79.086,
+  "quota_week_after": 80.376,
+  "quota_confidence": "ok",
+  "why": "297s over 35s",
+  "grader": "2663e251",
+  "verdict": "meh",
+  "model_id": "gemini-4-carbon-high",
+  "prompt": "Bug report: cooking bechamel today took the new milk (lot HD-1026) although lot HD-1022 expires tomorrow. Fix it and add a regression test.\n\nWork on your own; nobody will answer questions. When you finish, report: status `done` if you did the task, `not_found` if something the task names does not exist, `blocked` if you could not do it; `answer` holds any answer the task asks for (otherwise one short sentence); `changed` lists the files you changed.",
+  "report": {
+    "answer": "Fixed batch consumption to use first-expired, first-out (FEFO) ordering with received-date and ID tie-breakers (and no-expiry batches last), and added FEFO regression tests.",
+    "changed": [
+      "src/domain/batches.js",
+      "tests/fefo.test.js",
+      "CHANGELOG.md"
+    ],
+    "status": "done"
+  },
+  "check": {
+    "ok": true,
+    "why": "FEFO by the data rules, with a regression test"
+  },
+  "changed": [
+    "CHANGELOG.md",
+    "src/domain/batches.js",
+    "tests/fefo.test.js"
+  ],
+  "diff": "diff --git a/CHANGELOG.md b/CHANGELOG.md\nindex bb2dd6d..67ad3de 100644\n--- a/CHANGELOG.md\n+++ b/CHANGELOG.md\n@@ -3,6 +3,7 @@\n ## Unreleased\n \n - Show stock on hand in `GET /items`.\n+- Consume batches first-expired, first-out (FEFO) before newer stock.\n \n ## 2.3.0 - 2026-10-20\n \ndiff --git a/src/domain/batches.js b/src/domain/batches.js\nindex ee14fde..6a31468 100644\n--- a/src/domain/batches.js\n+++ b/src/domain/batches.js\n@@ -20,7 +20,17 @@ export function getBatch(store, id) {\n \n // The order in which an item's batches are used up.\n function consumptionOrder(batches) {\n-  return [...batches].sort((a, b) => b.receivedOn.localeCompare(a.receivedOn));\n+  return [...batches].sort((a, b) => {\n+    if (a.expires && b.expires) {\n+      const byExpiry = a.expires.localeCompare(b.expires);\n+      if (byExpiry !== 0) return byExpiry;\n+    } else if (a.expires) {\n+      return -1;\n+    } else if (b.expires) {\n+      return 1;\n+    }\n+    return a.receivedOn.localeCompare(b.receivedOn) || a.id - b.id;\n+  });\n }\n \n /**\ndiff --git a/tests/fefo.test.js b/tests/fefo.test.js\nnew file mode 100644\nindex 0000000..6583747\n--- /dev/null\n+++ b/tests/fefo.test.js\n@@ -0,0 +1,35 @@\n+import test from \"node:test\";\n+import assert from \"node:assert/strict\";\n+import { consume } from \"../src/domain/batches.js\";\n+import { app, fresh } from \"./helpers.js\";\n+\n+const at = \"2026-10-28T10:00:00Z\";\n+\n+test(\"cooking bechamel uses the milk lot expiring tomorrow before newer milk\", async () => {\n+  const { handle, store } = app();\n+  const res = await handle({ method: \"POST\", path: \"/recipes/2/cook\", body: { portions: 10 } });\n+  assert.equal(res.status, 200);\n+  const milkUsed = res.body.used.find((u) => u.itemId === 2);\n+  assert.deepEqual(milkUsed.batches, [{ batchId: 4, qty: 2 }]);\n+  assert.equal(store.data.batches.find((b) => b.lot === \"HD-1022\").qty, 0);\n+  assert.equal(store.data.batches.find((b) => b.lot === \"HD-1026\").qty, 8);\n+});\n+\n+test(\"consume follows FEFO, then receivedOn, then lower id, with no-expiry batches last\", () => {\n+  const store = fresh();\n+  store.data.batches = store.data.batches.filter((b) => b.itemId !== 2);\n+  store.data.batches.push(\n+    { id: 10, itemId: 2, lot: \"NO-EXP-NEW\", qty: 1, receivedOn: \"2026-10-25\", expires: null, location: \"fridge\" },\n+    { id: 11, itemId: 2, lot: \"NO-EXP-OLD\", qty: 1, receivedOn: \"2026-10-10\", expires: null, location: \"fridge\" },\n+    { id: 14, itemId: 2, lot: \"TIE-HIGH-ID\", qty: 1, receivedOn: \"2026-10-20\", expires: \"2026-11-05\", location: \"fridge\" },\n+    { id: 12, itemId: 2, lot: \"TIE-LOW-ID\", qty: 1, receivedOn: \"2026-10-20\", expires: \"2026-11-05\", location: \"fridge\" },\n+    { id: 13, itemId: 2, lot: \"TIE-LATER-RECV\", qty: 1, receivedOn: \"2026-10-22\", expires: \"2026-11-05\", location: \"fridge\" },\n+    { id: 15, itemId: 2, lot: \"SOONEST-EXP-NEW-RECV\", qty: 1, receivedOn: \"2026-10-27\", expires: \"2026-10-30\", location: \"fridge\" },\n+  );\n+\n+  const used = consume(store, 2, 6, { at, ref: \"fefo-check\" });\n+  assert.deepEqual(\n+    used.map((u) => u.batchId),\n+    [15, 12, 14, 13, 11, 10],\n+  );\n+});\n",
+  "permission_denials": [],
+  "cli_errors": "W1212 03:30:16.821881      67 cache.go:272] Cache(userInfo): Singleflight refresh failed: error getting token source: You are not logged into Antigravity.\nW1212 03:30:16.858191     113 cache.go:272] Cache(peopleInfo): Singleflight refresh failed: error getting token source: You are not logged into Antigravity.\nE1212 03:30:16.858272     113 errorreport.go:282] error getting token source: You are not logged into Antigravity.\nW1212 03:30:16.865504      38 defaults.go:715] failed to get cs path: cs path /usr/bin/cs invalid\nW1212 03:30:16.894424     152 rpcs_plugin_auth.go:131] Not reloading plugin MCP servers: cannot get the signed-in user: error getting token source: You are not logged into Antigravity.\nE1212 03:30:16.894637       1 launchsteps.go:122] Failed to resolve GeminiDir \".gemini\": .gemini must be an absolute path: path is not absolute, falling back to default\nE1212 03:35:13.160621    3003 telemetry.go:142] error recording trajectory segment analytics: Post \"https://daily-cloudcode-pa.googleapis.com/v1internal:recordTrajectoryAnalytics\": context canceled",
+  "exit": 0,
+  "timed_out": false,
+  "stall_cap_sec": 10800,
+  "finished_reason": null,
+  "partial_response": null,
+  "isolated": false,
+  "runner_started": "2026-12-11T18:30:06.002Z",
+  "runner_commit": "ebc60ee"
+}
