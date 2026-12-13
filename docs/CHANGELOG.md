@@ -2,6 +2,10 @@
 
 Every change to the models, the chores and the grading, newest first, with the reason. When the grading changes, every past run is scored again from its raw results (`bin/regrade.mjs`), so compared runs always use one grader. The original records stay.
 
+## 2026-12-13 · Daily Run is paused
+
+- The Daily Run is paused for a while for personal reasons. The last run is `2026-12-12-1830`. Past results and scores stay as they are. Runs will start again from the same grader, and this page will say so.
+
 ## 2026-12-10 · Toonify: a count one language prints may pick the plural form in the other
 
 - The placeholder check failed a message whose English text uses `{count}` only to choose "Cut" or "Cuts", while the Korean text prints the count: `{count, plural, one {Cut {cuts} has …} other {Cuts {cuts} have …}}` against `… {cuts} ({count}개)`. The page passes both `count` and `cuts`, so both languages show the right text; nothing a user sees is wrong. Now a value that one language shows passes when the other language shows it or uses it to choose a plural or select branch. A value that the other language does not use at all still fails (`lib/toonify.mjs`, `test/toonify.test.mjs`). Every past run was regraded: 2026-12-09 (`2026-12-09-1830`) Claude Fable 5.2 (`toon-image-fetch`) moves from Meh to Smart. No other score changed.
