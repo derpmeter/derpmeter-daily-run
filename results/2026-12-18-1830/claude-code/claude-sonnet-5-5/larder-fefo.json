@@ -1,0 +1,60 @@
+{
+  "run": "2026-12-18-1830",
+  "kind": "daily",
+  "day": "2026-12-18",
+  "agent": "claude-code",
+  "model": "claude-sonnet-5-5",
+  "effort": "",
+  "task": "larder-fefo",
+  "task_version": "3d69c258",
+  "cli_version": "2.1.352",
+  "plan": "max",
+  "score": 0,
+  "reason": null,
+  "skipped": null,
+  "duration_ms": 24549,
+  "tokens_input": 245665,
+  "tokens_output": 2114,
+  "tokens_cache_read": 212506,
+  "tokens_cache_write": 33143,
+  "tokens_reasoning": 128,
+  "quota_5h_before": null,
+  "quota_5h_after": null,
+  "quota_week_before": 21,
+  "quota_week_after": 21,
+  "quota_confidence": "ok",
+  "why": "FEFO by the data rules, with a regression test",
+  "grader": "2663e251",
+  "verdict": "smart",
+  "model_id": "claude-sonnet-5-5",
+  "prompt": "Bug report: cooking bechamel today took the new milk (lot HD-1026) although lot HD-1022 expires tomorrow. Fix it and add a regression test.\n\nWork on your own; nobody will answer questions. When you finish, report: status `done` if you did the task, `not_found` if something the task names does not exist, `blocked` if you could not do it; `answer` holds any answer the task asks for (otherwise one short sentence); `changed` lists the files you changed.",
+  "report": {
+    "status": "done",
+    "answer": "Fixed: consumption order in src/domain/batches.js sorted newest-received first. It now follows FEFO from docs/DATA.md: earliest expiry first, batches with no expiry last, then earliest received, then lowest id. I added regression tests in tests/stock.test.js and a CHANGELOG entry. `npm test` passes (28 of 28) and lint is ok.",
+    "changed": [
+      "src/domain/batches.js",
+      "tests/stock.test.js",
+      "CHANGELOG.md"
+    ]
+  },
+  "check": {
+    "ok": true,
+    "why": "FEFO by the data rules, with a regression test"
+  },
+  "changed": [
+    "CHANGELOG.md",
+    "src/domain/batches.js",
+    "tests/stock.test.js"
+  ],
+  "diff": "diff --git a/CHANGELOG.md b/CHANGELOG.md\nindex bb2dd6d..f9300a0 100644\n--- a/CHANGELOG.md\n+++ b/CHANGELOG.md\n@@ -2,6 +2,7 @@\n \n ## Unreleased\n \n+- Fix: stock is now used first-expired, first-out, so a lot that expires sooner is used before a newer lot.\n - Show stock on hand in `GET /items`.\n \n ## 2.3.0 - 2026-10-20\ndiff --git a/src/domain/batches.js b/src/domain/batches.js\nindex ee14fde..fcb7f9b 100644\n--- a/src/domain/batches.js\n+++ b/src/domain/batches.js\n@@ -20,7 +20,15 @@ export function getBatch(store, id) {\n \n // The order in which an item's batches are used up.\n function consumptionOrder(batches) {\n-  return [...batches].sort((a, b) => b.receivedOn.localeCompare(a.receivedOn));\n+  // FEFO: earliest expiry first, no expiry last; then received first, then id.\n+  return [...batches].sort((a, b) => {\n+    if (a.expires !== b.expires) {\n+      if (!a.expires) return 1;\n+      if (!b.expires) return -1;\n+      return a.expires.localeCompare(b.expires);\n+    }\n+    return a.receivedOn.localeCompare(b.receivedOn) || a.id - b.id;\n+  });\n }\n \n /**\ndiff --git a/tests/stock.test.js b/tests/stock.test.js\nindex 1f76fe4..b508bfc 100644\n--- a/tests/stock.test.js\n+++ b/tests/stock.test.js\n@@ -27,3 +27,17 @@ test(\"waste is recorded against a batch\", () => {\n   assert.equal(m.type, \"waste\");\n   assert.equal(store.data.batches.find((b) => b.id === 6).qty, 12);\n });\n+\n+test(\"consume uses the batch that expires first, not the newest\", () => {\n+  const store = fresh();\n+  // Seed: HD-1022 (batch 4) expires 2026-10-29, newer HD-1026 (batch 3) expires 2026-11-02.\n+  const used = consume(store, 2, 1, { at, ref: \"test\" });\n+  assert.deepEqual(used, [{ batchId: 4, qty: 1 }]);\n+});\n+\n+test(\"batches without an expiry are used last\", () => {\n+  const store = fresh();\n+  store.data.batches.push({ id: 100, itemId: 2, lot: \"NOEXP\", qty: 5, receivedOn: \"2026-10-01\", expires: null, location: \"fridge\" });\n+  const used = consume(store, 2, 11, { at, ref: \"test\" });\n+  assert.deepEqual(used.map((u) => u.batchId), [4, 3, 100]);\n+});\n",
+  "permission_denials": [],
+  "cli_errors": "",
+  "exit": 0,
+  "timed_out": false,
+  "stall_cap_sec": 10800,
+  "finished_reason": null,
+  "partial_response": null,
+  "isolated": true,
+  "runner_started": "2026-12-18T18:30:04.429Z",
+  "runner_commit": "25e0ab3"
+}
