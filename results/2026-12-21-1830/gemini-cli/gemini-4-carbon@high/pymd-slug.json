@@ -1,0 +1,60 @@
+{
+  "run": "2026-12-21-1830",
+  "kind": "daily",
+  "day": "2026-12-21",
+  "agent": "gemini-cli",
+  "model": "gemini-4-carbon",
+  "effort": "high",
+  "task": "pymd-slug",
+  "task_version": "32e7cc8d",
+  "cli_version": "1.6.1",
+  "plan": "",
+  "score": 50,
+  "reason": "too_slow",
+  "skipped": null,
+  "duration_ms": 600134,
+  "tokens_input": 169418,
+  "tokens_output": 44522,
+  "tokens_cache_read": 3185947,
+  "tokens_cache_write": null,
+  "tokens_reasoning": 36292,
+  "quota_5h_before": 31.968,
+  "quota_5h_after": 35.376,
+  "quota_week_before": 27.512,
+  "quota_week_after": 27.614,
+  "quota_confidence": "low",
+  "why": "600s over 150s",
+  "grader": "b734ae0c",
+  "verdict": "meh",
+  "model_id": "gemini-4-carbon-high",
+  "prompt": "Bug report: with the `toc` extension, a heading like `# Hello world !` gets the id `hello-world-`, with a trailing dash. Fix it and add a regression test.\n\nWork on your own; nobody will answer questions. When you finish, report: status `done` if you did the task, `not_found` if something the task names does not exist, `blocked` if you could not do it; `answer` holds any answer the task asks for (otherwise one short sentence); `changed` lists the files you changed.",
+  "report": {
+    "answer": "Stripped leading and trailing whitespace in `toc` `slugify` after removing non-word characters so headings like `# Hello world !` no longer receive leading or trailing separators, and added regression tests and a changelog entry.",
+    "changed": [
+      "markdown/extensions/toc.py",
+      "tests/test_syntax/extensions/test_toc.py",
+      "docs/changelog.md"
+    ],
+    "status": "done"
+  },
+  "check": {
+    "ok": true,
+    "why": "slugify strips again on every path, with a regression test and changelog"
+  },
+  "changed": [
+    "docs/changelog.md",
+    "markdown/extensions/toc.py",
+    "tests/test_syntax/extensions/test_toc.py"
+  ],
+  "diff": "diff --git a/docs/changelog.md b/docs/changelog.md\nindex dcb6362..caa9492 100644\n--- a/docs/changelog.md\n+++ b/docs/changelog.md\n@@ -12,6 +12,14 @@ and this project adheres to the\n [Python Version Specification](https://packaging.python.org/en/latest/specifications/version-specifiers/).\n See the [Contributing Guide](contributing.md) for details.\n \n+## [Unreleased]\n+\n+### Fixed\n+\n+* Strip leading and trailing whitespace in `toc` `slugify` after removing\n+  punctuation and non-ASCII characters so headings do not get leading or\n+  trailing separators.\n+\n ## [3.11.2] - 2026-10-19\n \n ### Fixed\ndiff --git a/markdown/extensions/toc.py b/markdown/extensions/toc.py\nindex 3cc6481..a3b1360 100644\n--- a/markdown/extensions/toc.py\n+++ b/markdown/extensions/toc.py\n@@ -41,7 +41,7 @@ def slugify(value: str, separator: str, unicode: bool = False) -> str:\n         # Replace Extended Latin characters with ASCII, i.e. `žlutý` => `zluty`\n         value = unicodedata.normalize('NFKD', value)\n         value = value.encode('ascii', 'ignore').decode('ascii')\n-    value = re.sub(r'[^\\w\\s-]', '', value).lower()\n+    value = re.sub(r'[^\\w\\s-]', '', value).lower().strip()\n     return re.sub(r'[{}\\s]+'.format(separator), separator, value)\n \n \ndiff --git a/tests/test_syntax/extensions/test_toc.py b/tests/test_syntax/extensions/test_toc.py\nindex 372ba09..401259d 100644\n--- a/tests/test_syntax/extensions/test_toc.py\n+++ b/tests/test_syntax/extensions/test_toc.py\n@@ -21,7 +21,7 @@ License: BSD (see LICENSE.md for details).\n \n from markdown.test_tools import TestCase\n from markdown import Markdown\n-from markdown.extensions.toc import TocExtension, strip_tags, unique\n+from markdown.extensions.toc import TocExtension, slugify, slugify_unicode, strip_tags, unique\n from markdown.extensions.nl2br import Nl2BrExtension\n \n \n@@ -1409,6 +1409,75 @@ class TestTOC(TestCase):\n             extensions=[TocExtension(), 'footnotes']\n         )\n \n+    def test_heading_leading_trailing_punctuation(self):\n+        self.assertMarkdownRenders(\n+            '# Hello world !',\n+            '<h1 id=\"hello-world\">Hello world !</h1>',\n+            expected_attrs={\n+                'toc': (\n+                    '<div class=\"toc\">\\n'\n+                      '<ul>\\n'                                                 # noqa\n+                        '<li><a href=\"#hello-world\">Hello world !</a></li>\\n'  # noqa\n+                      '</ul>\\n'                                                # noqa\n+                    '</div>\\n'\n+                ),\n+                'toc_tokens': [\n+                    {\n+                        'level': 1,\n+                        'id': 'hello-world',\n+                        'name': 'Hello world !',\n+                        'html': 'Hello world !',\n+                        'data-toc-label': '',\n+                        'children': []\n+                    }\n+                ]\n+            }\n+        )\n+        self.assertMarkdownRenders(\n+            '# ! Hello world !',\n+            '<h1 id=\"hello-world\">! Hello world !</h1>'\n+        )\n+        self.assertMarkdownRenders(\n+            '# Hello world !',\n+            '<h1 id=\"hello_world\">Hello world !</h1>',\n+            extensions=[TocExtension(separator='_')]\n+        )\n+        self.assertMarkdownRenders(\n+            '# Hello ヘッダー',\n+            '<h1 id=\"hello\">Hello ヘッダー</h1>'\n+        )\n+        self.assertMarkdownRenders(\n+            '# Unicode ヘッダー ！',\n+            '<h1 id=\"unicode-ヘッダー\">Unicode ヘッダー ！</h1>',\n+            extensions=[TocExtension(slugify=slugify_unicode)]\n+        )\n+\n+\n+class TestSlugify(TestCase):\n+\n+    def test_trailing_punctuation_with_space(self):\n+        self.assertEqual(slugify('Hello world !', '-'), 'hello-world')\n+\n+    def test_leading_punctuation_with_space(self):\n+        self.assertEqual(slugify('! Hello world', '-'), 'hello-world')\n+\n+    def test_leading_and_trailing_whitespace(self):\n+        self.assertEqual(slugify('  Hello world  ', '-'), 'hello-world')\n+\n+    def test_custom_separator(self):\n+        self.assertEqual(slugify('Hello world !', '_'), 'hello_world')\n+\n+    def test_non_ascii_stripped_with_space(self):\n+        self.assertEqual(slugify('Hello ヘッダー', '-'), 'hello')\n+        self.assertEqual(slugify('ヘッダー Hello', '-'), 'hello')\n+\n+    def test_unicode_slugify_punctuation_with_space(self):\n+        self.assertEqual(slugify_unicode('Bonjour monde !', '-'), 'bonjour-monde')\n+        self.assertEqual(slugify_unicode('Unicode ヘッダー ！', '-'), 'unicode-ヘッダー')\n+\n+    def test_only_punctuation_with_space(self):\n+        self.assertEqual(slugify('! ?', '-'), '')\n+\n \n class testStripTags(TestCase):\n \n",
+  "permission_denials": [],
+  "cli_errors": "E1222 04:45:21.208125    4514 telemetry.go:142] error recording trajectory segment analytics: context canceled",
+  "exit": 0,
+  "timed_out": false,
+  "stall_cap_sec": 10800,
+  "finished_reason": null,
+  "partial_response": null,
+  "isolated": false,
+  "runner_started": "2026-12-21T18:30:05.669Z",
+  "runner_commit": "ba10081"
+}
