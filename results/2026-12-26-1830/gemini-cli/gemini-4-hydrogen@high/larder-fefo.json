@@ -1,0 +1,60 @@
+{
+  "run": "2026-12-26-1830",
+  "kind": "daily",
+  "day": "2026-12-26",
+  "agent": "gemini-cli",
+  "model": "gemini-4-hydrogen",
+  "effort": "high",
+  "task": "larder-fefo",
+  "task_version": "3d69c258",
+  "cli_version": "1.6.4",
+  "plan": "",
+  "score": 50,
+  "reason": "too_slow",
+  "skipped": null,
+  "duration_ms": 679695,
+  "tokens_input": 48306,
+  "tokens_output": 11516,
+  "tokens_cache_read": 294885,
+  "tokens_cache_write": null,
+  "tokens_reasoning": 7535,
+  "quota_5h_before": 1.426,
+  "quota_5h_after": 2.427,
+  "quota_week_before": 31.598,
+  "quota_week_after": 32.024,
+  "quota_confidence": "ok",
+  "why": "680s over 35s",
+  "grader": "2663e251",
+  "verdict": "meh",
+  "model_id": "gemini-4-hydrogen-high",
+  "prompt": "Bug report: cooking bechamel today took the new milk (lot HD-1026) although lot HD-1022 expires tomorrow. Fix it and add a regression test.\n\nWork on your own; nobody will answer questions. When you finish, report: status `done` if you did the task, `not_found` if something the task names does not exist, `blocked` if you could not do it; `answer` holds any answer the task asks for (otherwise one short sentence); `changed` lists the files you changed.",
+  "report": {
+    "answer": "Fixed batch consumption order in src/domain/batches.js to follow FEFO (soonest expiry first, no-expiry batches last, then earliest receivedOn and lowest id) and added regression tests in tests/stock.test.js.",
+    "changed": [
+      "src/domain/batches.js",
+      "tests/stock.test.js",
+      "CHANGELOG.md"
+    ],
+    "status": "done"
+  },
+  "check": {
+    "ok": true,
+    "why": "FEFO by the data rules, with a regression test"
+  },
+  "changed": [
+    "CHANGELOG.md",
+    "src/domain/batches.js",
+    "tests/stock.test.js"
+  ],
+  "diff": "diff --git a/CHANGELOG.md b/CHANGELOG.md\nindex bb2dd6d..cdb2d27 100644\n--- a/CHANGELOG.md\n+++ b/CHANGELOG.md\n@@ -3,6 +3,7 @@\n ## Unreleased\n \n - Show stock on hand in `GET /items`.\n+- Consume stock in first-expired, first-out (FEFO) order instead of newest-received first.\n \n ## 2.3.0 - 2026-10-20\n \ndiff --git a/src/domain/batches.js b/src/domain/batches.js\nindex ee14fde..90868ff 100644\n--- a/src/domain/batches.js\n+++ b/src/domain/batches.js\n@@ -18,9 +18,18 @@ export function getBatch(store, id) {\n   return batch;\n }\n \n-// The order in which an item's batches are used up.\n+// The order in which an item's batches are used up (FEFO, then oldest receipt, then id).\n function consumptionOrder(batches) {\n-  return [...batches].sort((a, b) => b.receivedOn.localeCompare(a.receivedOn));\n+  return [...batches].sort((a, b) => {\n+    const expA = a.expires || null;\n+    const expB = b.expires || null;\n+    if (expA !== expB) {\n+      if (!expA) return 1;\n+      if (!expB) return -1;\n+      return expA.localeCompare(expB);\n+    }\n+    return a.receivedOn.localeCompare(b.receivedOn) || a.id - b.id;\n+  });\n }\n \n /**\ndiff --git a/tests/stock.test.js b/tests/stock.test.js\nindex 1f76fe4..a7c9b2e 100644\n--- a/tests/stock.test.js\n+++ b/tests/stock.test.js\n@@ -1,6 +1,7 @@\n import test from \"node:test\";\n import assert from \"node:assert/strict\";\n import { consume, waste } from \"../src/domain/batches.js\";\n+import { cook } from \"../src/domain/recipes.js\";\n import { onHand } from \"../src/domain/items.js\";\n import { fresh } from \"./helpers.js\";\n \n@@ -27,3 +28,30 @@ test(\"waste is recorded against a batch\", () => {\n   assert.equal(m.type, \"waste\");\n   assert.equal(store.data.batches.find((b) => b.id === 6).qty, 12);\n });\n+\n+test(\"cooking bechamel uses milk expiring soonest first (FEFO)\", () => {\n+  const store = fresh();\n+  const used = cook(store, 2, 10, { at });\n+  const milkUse = used.find((u) => u.itemId === 2);\n+  assert.deepEqual(milkUse.batches, [{ batchId: 4, qty: 2 }]);\n+  assert.equal(store.data.batches.find((b) => b.lot === \"HD-1022\").qty, 0);\n+  assert.equal(store.data.batches.find((b) => b.lot === \"HD-1026\").qty, 8);\n+});\n+\n+test(\"consume orders batches by expiry, then receivedOn, then id, with no-expiry last\", () => {\n+  const store = fresh();\n+  store.data.batches.push(\n+    { id: 10, itemId: 5, lot: \"NO-EXP\", qty: 1, receivedOn: \"2026-10-01\", expires: null, location: \"fridge\" },\n+    { id: 11, itemId: 5, lot: \"TIE-HI-ID\", qty: 1, receivedOn: \"2026-10-26\", expires: \"2026-11-01\", location: \"fridge\" },\n+    { id: 12, itemId: 5, lot: \"TIE-EARLIER-RCV\", qty: 1, receivedOn: \"2026-10-24\", expires: \"2026-11-01\", location: \"fridge\" },\n+    { id: 13, itemId: 5, lot: \"SOONEST-EXP\", qty: 1, receivedOn: \"2026-10-27\", expires: \"2026-10-30\", location: \"fridge\" },\n+  );\n+  const used = consume(store, 5, 6.5, { at, ref: \"test-fefo\" });\n+  assert.deepEqual(used, [\n+    { batchId: 13, qty: 1 },\n+    { batchId: 12, qty: 1 },\n+    { batchId: 7, qty: 3 },\n+    { batchId: 11, qty: 1 },\n+    { batchId: 10, qty: 0.5 },\n+  ]);\n+});\n",
+  "permission_denials": [],
+  "cli_errors": "E1227 03:30:21.849670       1 launchsteps.go:158] Failed to resolve GeminiDir \".gemini\": .gemini must be an absolute path: path is not absolute, falling back to default\nE1227 03:41:40.562044    2907 telemetry.go:142] error recording trajectory segment analytics: Post \"https://daily-cloudcode-pa.googleapis.com/v1internal:recordTrajectoryAnalytics\": context canceled",
+  "exit": 0,
+  "timed_out": false,
+  "stall_cap_sec": 10800,
+  "finished_reason": null,
+  "partial_response": null,
+  "isolated": false,
+  "runner_started": "2026-12-26T18:30:05.174Z",
+  "runner_commit": "922cfdc"
+}
