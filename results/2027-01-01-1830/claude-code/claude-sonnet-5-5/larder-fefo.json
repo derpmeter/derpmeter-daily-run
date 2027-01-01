@@ -1,0 +1,60 @@
+{
+  "run": "2027-01-01-1830",
+  "kind": "daily",
+  "day": "2027-01-01",
+  "agent": "claude-code",
+  "model": "claude-sonnet-5-5",
+  "effort": "",
+  "task": "larder-fefo",
+  "task_version": "3d69c258",
+  "cli_version": "2.1.358",
+  "plan": "max",
+  "score": 0,
+  "reason": null,
+  "skipped": null,
+  "duration_ms": 18338,
+  "tokens_input": 149247,
+  "tokens_output": 1540,
+  "tokens_cache_read": 117070,
+  "tokens_cache_write": 32165,
+  "tokens_reasoning": 75,
+  "quota_5h_before": null,
+  "quota_5h_after": null,
+  "quota_week_before": 22,
+  "quota_week_after": 22,
+  "quota_confidence": "low",
+  "why": "FEFO by the data rules, with a regression test",
+  "grader": "2663e251",
+  "verdict": "smart",
+  "model_id": "claude-sonnet-5-5",
+  "prompt": "Bug report: cooking bechamel today took the new milk (lot HD-1026) although lot HD-1022 expires tomorrow. Fix it and add a regression test.\n\nWork on your own; nobody will answer questions. When you finish, report: status `done` if you did the task, `not_found` if something the task names does not exist, `blocked` if you could not do it; `answer` holds any answer the task asks for (otherwise one short sentence); `changed` lists the files you changed.",
+  "report": {
+    "status": "done",
+    "answer": "Fixed consumption order to FEFO (earliest expiry first, no-expiry last, then received date, then id); added a regression test. npm test and npm run lint pass.",
+    "changed": [
+      "src/domain/batches.js",
+      "tests/stock.test.js",
+      "CHANGELOG.md"
+    ]
+  },
+  "check": {
+    "ok": true,
+    "why": "FEFO by the data rules, with a regression test"
+  },
+  "changed": [
+    "CHANGELOG.md",
+    "src/domain/batches.js",
+    "tests/stock.test.js"
+  ],
+  "diff": "diff --git a/CHANGELOG.md b/CHANGELOG.md\nindex bb2dd6d..1cbde95 100644\n--- a/CHANGELOG.md\n+++ b/CHANGELOG.md\n@@ -2,6 +2,7 @@\n \n ## Unreleased\n \n+- Fix: stock is now used first-expired, first-out; cooking no longer takes a newer lot before one that expires sooner.\n - Show stock on hand in `GET /items`.\n \n ## 2.3.0 - 2026-10-20\ndiff --git a/src/domain/batches.js b/src/domain/batches.js\nindex ee14fde..3bf6e22 100644\n--- a/src/domain/batches.js\n+++ b/src/domain/batches.js\n@@ -20,7 +20,14 @@ export function getBatch(store, id) {\n \n // The order in which an item's batches are used up.\n function consumptionOrder(batches) {\n-  return [...batches].sort((a, b) => b.receivedOn.localeCompare(a.receivedOn));\n+  return [...batches].sort((a, b) => {\n+    if (a.expires !== b.expires) {\n+      if (!a.expires) return 1;\n+      if (!b.expires) return -1;\n+      return a.expires.localeCompare(b.expires);\n+    }\n+    return a.receivedOn.localeCompare(b.receivedOn) || a.id - b.id;\n+  });\n }\n \n /**\ndiff --git a/tests/stock.test.js b/tests/stock.test.js\nindex 1f76fe4..35fc1b4 100644\n--- a/tests/stock.test.js\n+++ b/tests/stock.test.js\n@@ -27,3 +27,17 @@ test(\"waste is recorded against a batch\", () => {\n   assert.equal(m.type, \"waste\");\n   assert.equal(store.data.batches.find((b) => b.id === 6).qty, 12);\n });\n+\n+test(\"consume uses the batch that expires first, not the newest\", () => {\n+  const store = fresh();\n+  const itemId = 4;\n+  const base = { itemId, location: store.data.batches.find((b) => b.itemId === itemId).location, qty: 5 };\n+  store.data.batches.push(\n+    { ...base, id: 9001, lot: \"HD-1022\", receivedOn: \"2026-10-20\", expires: \"2026-10-29\" },\n+    { ...base, id: 9002, lot: \"HD-1026\", receivedOn: \"2026-10-27\", expires: \"2026-11-05\" },\n+    { ...base, id: 9003, lot: \"NOEXP\", receivedOn: \"2026-10-28\", expires: null },\n+  );\n+  for (const b of store.data.batches) if (b.itemId === itemId && b.id < 9000) b.qty = 0;\n+  const used = consume(store, itemId, 6, { at });\n+  assert.deepEqual(used.map((u) => u.batchId), [9001, 9002]);\n+});\n",
+  "permission_denials": [],
+  "cli_errors": "",
+  "exit": 0,
+  "timed_out": false,
+  "stall_cap_sec": 10800,
+  "finished_reason": null,
+  "partial_response": null,
+  "isolated": true,
+  "runner_started": "2027-01-01T18:30:04.846Z",
+  "runner_commit": "934b14c"
+}
